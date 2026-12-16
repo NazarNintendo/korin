@@ -6,7 +6,6 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 # Keep Git Bash from rewriting paths passed to Linux containers.
 case "$(uname -s)" in MINGW*|MSYS*) export MSYS_NO_PATHCONV=1 ;; esac
 
-compose=(docker compose --profile storage)
 if command -v sha256sum >/dev/null; then
     checksum=(sha256sum)
 elif command -v shasum >/dev/null; then
@@ -17,7 +16,7 @@ else
 fi
 
 service_id() {
-    "${compose[@]}" ps --all --quiet "$1" | tr -d '\r'
+    docker compose ps --all --quiet "$1" | tr -d '\r'
 }
 
 inspect() {
@@ -39,8 +38,9 @@ wait_healthy() {
 }
 
 db=$(service_id neo4j)
-if [[ -z $db ]]; then
-    echo "Start the selected Korin Compose project before backing up its archive." >&2
+store=$(service_id rustfs)
+if [[ -z $db || -z $store ]]; then
+    echo "Start Neo4j and RustFS in the selected Korin Compose project before backing up." >&2
     exit 1
 fi
 project=$(inspect '{{index .Config.Labels "com.docker.compose.project"}}' "$db")
@@ -118,21 +118,10 @@ stop_service() {
 
 frontend=$(service_id frontend)
 backend=$(service_id backend)
-store=$(service_id rustfs)
-if [[ -n $store ]]; then
-    objects=$(inspect '{{range .Mounts}}{{if and (eq .Destination "/data") (eq .Type "volume")}}{{.Name}}{{end}}{{end}}' "$store")
-    if [[ -z $objects ]]; then
-        echo "Could not find the RustFS volume at /data." >&2
-        exit 1
-    fi
-else
-    # The optional volume can outlive a removed RustFS container.
-    objects=$(docker volume ls --quiet --filter "label=com.docker.compose.project=$project" \
-        --filter 'label=com.docker.compose.volume=objects' | tr -d '\r')
-    if [[ $objects == *$'\n'* ]]; then
-        echo "More than one RustFS volume matches $project." >&2
-        exit 1
-    fi
+objects=$(inspect '{{range .Mounts}}{{if and (eq .Destination "/data") (eq .Type "volume")}}{{.Name}}{{end}}{{end}}' "$store")
+if [[ -z $objects ]]; then
+    echo "Could not find the RustFS volume at /data." >&2
+    exit 1
 fi
 
 stage=$(mktemp -d "backups/.partial-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
@@ -147,13 +136,9 @@ for database in neo4j system; do
         database dump "$database" --to-stdout > "$stage/$database.dump"
 done
 
-archives=(neo4j.dump system.dump)
-if [[ -n $objects ]]; then
-    echo "Archiving the RustFS data volume."
-    docker run --rm --network none --volume "$objects:/objects:ro" --entrypoint tar "$image" \
-        -C /objects -cf - . | gzip -c > "$stage/objects.tar.gz"
-    archives+=(objects.tar.gz)
-fi
+echo "Archiving the RustFS data volume."
+docker run --rm --network none --volume "$objects:/objects:ro" --entrypoint tar "$image" \
+    -C /objects -cf - . | gzip -c > "$stage/objects.tar.gz"
 restart_services
 
 # Load every dump into fresh temporary storage. This reads the entire dump and
@@ -162,13 +147,11 @@ for database in neo4j system; do
     docker run --rm --network none --hostname localhost -i --volume /data --entrypoint neo4j-admin "$image" \
         database load "$database" --from-stdin < "$stage/$database.dump"
 done
-if [[ -n $objects ]]; then
-    tar -tzf "$stage/objects.tar.gz" > "$stage/objects.list"
-    gzip -t "$stage/objects.tar.gz"
-fi
+tar -tzf "$stage/objects.tar.gz" > "$stage/objects.list"
+gzip -t "$stage/objects.tar.gz"
 (
     cd -- "$stage"
-    "${checksum[@]}" "${archives[@]}" > SHA256SUMS
+    "${checksum[@]}" neo4j.dump system.dump objects.tar.gz > SHA256SUMS
     "${checksum[@]}" -c SHA256SUMS
 )
 

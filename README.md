@@ -25,11 +25,11 @@ To start Compose directly, run:
 docker compose up -d --build --wait
 ```
 
-The first start applies the schema migrations and opens an empty family tree. Compose publishes the frontend and Neo4j Bolt on loopback. Change `KORIN_PORT` in `.env` if port 8081 is busy. Docker needs network access for the first build and image pulls. The built application operates locally. [Korin on localhost](http://127.0.0.1:8081) · [API readiness](http://127.0.0.1:8081/api/health)
+The backend waits for Neo4j and RustFS to become healthy. The first start applies the schema migrations and opens an empty family tree. Compose publishes the frontend and Neo4j Bolt on loopback. Change `KORIN_PORT` in `.env` if port 8081 is busy. Docker needs network access for the first build and image pulls. The built application operates locally. [Korin on localhost](http://127.0.0.1:8081) · [API readiness](http://127.0.0.1:8081/api/health)
 
 In Neo4j Desktop, connect to `bolt://127.0.0.1:7687`. Use the database and username `neo4j` with your `NEO4J_PASSWORD` from `.env`. Set `KORIN_BOLT_PORT` for a different host port.
 
-Korin assumes a single trusted user with access to the machine. Keep the frontend bound to loopback and keep `.env`, the archive volume and backups private. `docker compose down` preserves the named `archive` volume.
+Korin assumes a single trusted user with access to the machine. Keep the frontend bound to loopback and keep `.env`, the volumes and backups private. `docker compose down` preserves the named `archive` and `objects` volumes.
 
 ## Build your tree
 
@@ -51,10 +51,10 @@ Changes that affect multiple records use one Neo4j transaction. A write lock on 
 
 ## Develop and test
 
-Use Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node.js 24 with npm. For host development, start just Neo4j with Compose.
+Use Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node.js 24 with npm. For host development, start Neo4j and RustFS with Compose.
 
 ```sh
-docker compose up -d --wait neo4j
+docker compose up -d --wait neo4j rustfs
 ```
 
 In one terminal, set `NEO4J_PASSWORD` from your local `.env` in the terminal environment. Set `NEO4J_URI` if using a nondefault Bolt port. The host backend listens at [127.0.0.1:8000](http://127.0.0.1:8000/api/health).
@@ -90,13 +90,9 @@ For the browser smoke test, start another fresh Compose project with unused `KOR
 
 The backend runs `backend/migrations/*.cypher` in filename order at startup. Add a numbered file and make each statement repeatable, including validation or backfill steps. Each completed file is recorded in Neo4j, so a restart can safely retry an interrupted migration. Back up the archive before upgrading a volume with real records.
 
-### Optional storage
+### Object storage
 
-The `storage` profile starts RustFS at `rustfs:9000` on the Compose network, with its own `objects` volume. Set `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY` before enabling it. The first release uses Neo4j alone, so RustFS is available for future media support.
-
-```sh
-docker compose --profile storage up -d --wait
-```
+Compose starts RustFS at `rustfs:9000` on the internal network. Its data persists in the `objects` volume. Set `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY` in `.env` for local credentials. Family records live in Neo4j, and RustFS is ready for future media support.
 
 ### Back up and restore
 
@@ -106,11 +102,11 @@ Run the backup script in Bash or Git Bash after the Compose project has been sta
 ./backup.sh
 ```
 
-Neo4j Community Edition requires an offline dump. The script briefly stops the running services to capture `neo4j.dump`, `system.dump`, and `objects.tar.gz` if the RustFS volume exists. It restarts the same containers with their original port bindings, then verifies the dumps by loading them into temporary storage. It also checks the object archive and writes `SHA256SUMS`. [Neo4j offline backup](https://neo4j.com/docs/operations-manual/current/backup-restore/offline-backup/)
+Neo4j Community Edition requires an offline dump. The script briefly stops the running services to capture `neo4j.dump`, `system.dump`, and the RustFS `objects.tar.gz`. It restarts the same containers with their original port bindings, then verifies the dumps by loading them into temporary storage. It also checks the object archive and writes `SHA256SUMS`. [Neo4j offline backup](https://neo4j.com/docs/operations-manual/current/backup-restore/offline-backup/)
 
 The final line prints the UTC-stamped directory under gitignored `backups/`. A project lock prevents overlapping backups, and failed runs leave their work in a hidden `.partial-…` directory. Keep the backup private. Keep `.env` separately, since a full restore uses the original Neo4j password and RustFS credentials.
 
-Restore into a fresh Compose project with unused frontend and Bolt ports. Set `backup` to the directory printed by the script. The example uses `sha256sum` from Git Bash or Linux. On macOS, use `shasum -a 256 -c SHA256SUMS`. [Restore from a Neo4j dump](https://neo4j.com/docs/operations-manual/current/backup-restore/restore-dump/)
+Restore into a fresh Compose project with unused frontend and Bolt ports. Set `backup` to the directory printed by the script. Older Neo4j-only backups restore into a project with an empty RustFS volume. The example uses `sha256sum` from Git Bash or Linux. On macOS, use `shasum -a 256 -c SHA256SUMS`. [Restore from a Neo4j dump](https://neo4j.com/docs/operations-manual/current/backup-restore/restore-dump/)
 
 ```sh
 backup=backups/REPLACE-WITH-BACKUP-DIRECTORY
@@ -123,12 +119,10 @@ backup=backups/REPLACE-WITH-BACKUP-DIRECTORY
             neo4j-admin database load "$database" --from-stdin < "$backup/$database.dump"
     done
     if [[ -f "$backup/objects.tar.gz" ]]; then
-        docker compose --profile storage run --rm --no-deps -T --user 0:0 --entrypoint tar rustfs \
+        docker compose run --rm --no-deps -T --user 0:0 --entrypoint tar rustfs \
             -C /data -xzpf - < "$backup/objects.tar.gz"
-        docker compose --profile storage up -d --build --wait
-    else
-        docker compose up -d --build --wait
     fi
+    docker compose up -d --build --wait
 )
 ```
 
