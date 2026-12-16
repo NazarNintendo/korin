@@ -29,6 +29,8 @@ services:
 
   neo4j:
     image: neo4j:5.26.27-community
+    ports:
+      - "127.0.0.1:${KORIN_BOLT_PORT:-7687}:7687"
     environment:
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Copy .env.example to .env and set NEO4J_PASSWORD}
       NEO4J_server_memory_heap_initial__size: 256m

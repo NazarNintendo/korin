@@ -6,15 +6,28 @@ Korin is a private family archive for building a family tree from your own recor
 
 ## Run locally
 
-Install Docker with Compose v2 or later. Copy the environment template into the repository root, then set `NEO4J_PASSWORD` in `.env` to a local password of at least eight characters. Compose uses that password when it first initializes the archive volume.
+Install Docker with Compose v2 or later. For a fresh setup, copy the environment template into the repository root, then set `NEO4J_PASSWORD` in `.env` to a local password of at least eight characters. Compose uses that password when it first initializes the archive volume.
 
 ```sh
 cp .env.example .env
 # In PowerShell, use Copy-Item .env.example .env
+```
+
+Run the launcher in Bash or Git Bash on Windows. It builds and starts Korin, waits for Compose health checks, and opens the published app in your default browser.
+
+```sh
+./start.sh
+```
+
+To start Compose directly, run:
+
+```sh
 docker compose up -d --build --wait
 ```
 
-Open [Korin on localhost](http://127.0.0.1:8081). The first start applies the schema migrations and opens an empty family tree. The frontend is the only published service and binds to loopback. Change `KORIN_PORT` in `.env` if port 8081 is busy. The API has a readiness check at [`/api/health`](http://127.0.0.1:8081/api/health). Docker needs network access for the first build and image pulls. The built application operates locally.
+The first start applies the schema migrations and opens an empty family tree. Compose publishes the frontend and Neo4j Bolt on loopback. Change `KORIN_PORT` in `.env` if port 8081 is busy. Docker needs network access for the first build and image pulls. The built application operates locally. [Korin on localhost](http://127.0.0.1:8081) · [API readiness](http://127.0.0.1:8081/api/health)
+
+In Neo4j Desktop, connect to `bolt://127.0.0.1:7687`. Use the database and username `neo4j` with your `NEO4J_PASSWORD` from `.env`. Set `KORIN_BOLT_PORT` for a different host port.
 
 Korin assumes a single trusted user with access to the machine. Keep the frontend bound to loopback and keep `.env`, the archive volume and backups private. `docker compose down` preserves the named `archive` volume.
 
@@ -38,10 +51,10 @@ Changes that affect multiple records use one Neo4j transaction. A write lock on 
 
 ## Develop and test
 
-Use Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node.js 24 with npm. For host development start Neo4j with the development override, which publishes Bolt on loopback. Set `KORIN_BOLT_PORT` to change it.
+Use Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node.js 24 with npm. For host development, start just Neo4j with Compose.
 
 ```sh
-docker compose -f compose.yaml -f compose.dev.yaml up -d --wait neo4j
+docker compose up -d --wait neo4j
 ```
 
 In one terminal, set `NEO4J_PASSWORD` from your local `.env` in the terminal environment. Set `NEO4J_URI` if using a nondefault Bolt port. The host backend listens at [127.0.0.1:8000](http://127.0.0.1:8000/api/health).
@@ -69,9 +82,9 @@ Run these checks from their respective directories.
 | `uv run --locked mypy` | `npm run typecheck` |
 | `uv run --locked pytest` | `npm test` and `npm run build` |
 
-For integration tests, use a fresh Compose project and an unused loopback Bolt port. Set `NEO4J_URI`, `NEO4J_PASSWORD` and `KORIN_INTEGRATION=isolated-empty` in the test terminal, then run `uv run --locked pytest -m integration` in `backend/`. The test checks that the archive is empty before writing synthetic fixtures.
+For integration tests, use a fresh Compose project and set `KORIN_BOLT_PORT` to an unused port. Set `NEO4J_URI` to that Bolt address, set `NEO4J_PASSWORD` and `KORIN_INTEGRATION=isolated-empty`, then run `uv run --locked pytest -m integration` in `backend/`. The test checks that the archive is empty before writing synthetic fixtures.
 
-For the browser smoke test, start another fresh Compose project with a different `KORIN_PORT`. In `frontend/`, run `npx playwright install chromium`, set `KORIN_E2E_URL` to that project's app URL, and run `npm run test:browser`. The browser test writes synthetic data and requires an empty archive. Use a new project and volume for each run.
+For the browser smoke test, start another fresh Compose project with unused `KORIN_PORT` and `KORIN_BOLT_PORT` values. In `frontend/`, run `npx playwright install chromium`, set `KORIN_E2E_URL` to that project's app URL, and run `npm run test:browser`. The browser test writes synthetic data and requires an empty archive. Use a new project and volume for each run.
 
 ### Migrations
 
@@ -87,21 +100,39 @@ docker compose --profile storage up -d --wait
 
 ### Back up and restore
 
-Neo4j Community Edition uses an offline dump. Use a writable backup directory outside version control. The example below uses the ignored `backups/` directory and an absolute bind mount. On Linux, give the container's Neo4j user (UID 7474) write access to that directory. Keep the source image version and the database password information separately from the dump.
+Run the backup script in Bash or Git Bash after the Compose project has been started.
 
 ```sh
-mkdir -p backups
-docker compose stop frontend backend neo4j
-docker compose run --rm --no-deps -v "${PWD}/backups:/backups" neo4j neo4j-admin database dump neo4j --to-path=/backups
-docker compose up -d --wait
+./backup.sh
 ```
 
-Restore into a fresh project and volume first. Put `neo4j.dump` in the backup directory, choose an unused frontend port in the environment, then load before starting Neo4j. Confirm home focus, relationships and dates through the UI. [Neo4j offline backup](https://neo4j.com/docs/operations-manual/current/backup-restore/offline-backup/) · [Restore from a dump](https://neo4j.com/docs/operations-manual/current/backup-restore/restore-dump/)
+Neo4j Community Edition requires an offline dump. The script briefly stops the running services to capture `neo4j.dump`, `system.dump`, and `objects.tar.gz` if the RustFS volume exists. It restarts the same containers with their original port bindings, then verifies the dumps by loading them into temporary storage. It also checks the object archive and writes `SHA256SUMS`. [Neo4j offline backup](https://neo4j.com/docs/operations-manual/current/backup-restore/offline-backup/)
+
+The final line prints the UTC-stamped directory under gitignored `backups/`. A project lock prevents overlapping backups, and failed runs leave their work in a hidden `.partial-…` directory. Keep the backup private. Keep `.env` separately, since a full restore uses the original Neo4j password and RustFS credentials.
+
+Restore into a fresh Compose project with unused frontend and Bolt ports. Set `backup` to the directory printed by the script. The example uses `sha256sum` from Git Bash or Linux. On macOS, use `shasum -a 256 -c SHA256SUMS`. [Restore from a Neo4j dump](https://neo4j.com/docs/operations-manual/current/backup-restore/restore-dump/)
 
 ```sh
-docker compose -p korin-restore run --rm --no-deps -v "${PWD}/backups:/backups" neo4j neo4j-admin database load neo4j --from-path=/backups
-docker compose -p korin-restore up -d --wait
+backup=backups/REPLACE-WITH-BACKUP-DIRECTORY
+(
+    set -euo pipefail
+    export COMPOSE_PROJECT_NAME=korin-restore KORIN_PORT=8082 KORIN_BOLT_PORT=17687 MSYS_NO_PATHCONV=1
+    (cd "$backup" && sha256sum -c SHA256SUMS)
+    for database in neo4j system; do
+        docker compose run --rm --no-deps -T neo4j \
+            neo4j-admin database load "$database" --from-stdin < "$backup/$database.dump"
+    done
+    if [[ -f "$backup/objects.tar.gz" ]]; then
+        docker compose --profile storage run --rm --no-deps -T --user 0:0 --entrypoint tar rustfs \
+            -C /data -xzpf - < "$backup/objects.tar.gz"
+        docker compose --profile storage up -d --build --wait
+    else
+        docker compose up -d --build --wait
+    fi
+)
 ```
+
+Open the restored app at `http://127.0.0.1:8082` and confirm the home person, relationships and dates.
 
 ### Banner source
 
