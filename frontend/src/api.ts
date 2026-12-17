@@ -1,4 +1,5 @@
 import type {
+  ArchiveStats,
   Details,
   Graph,
   Person,
@@ -6,6 +7,7 @@ import type {
   Relationship,
   RelativeInput,
   Sex,
+  TreeGraph,
   View,
 } from "./domain";
 import { ApiError } from "./api-errors";
@@ -31,6 +33,7 @@ function write<T>(path: string, method: "POST" | "PUT", payload: unknown) {
 
 export const api = {
   home: () => request<{ id: string | null }>("/home"),
+  stats: () => request<ArchiveStats>("/stats"),
   createHome: (person: PersonFields) => write<Person>("/home", "POST", person),
   setHome: (id: string) =>
     request<{ id: string }>(`/home/${id}`, { method: "PUT" }),
@@ -67,6 +70,6 @@ export const api = {
     const params = new URLSearchParams({ view, depth: String(depth) });
     blocked.forEach((person) => params.append("blocked", person));
     expanded.forEach((person) => params.append("expanded", person));
-    return request<Graph>(`/graph/${id}?${params}`, { signal });
+    return request<TreeGraph>(`/graph/${id}?${params}`, { signal });
   },
 };

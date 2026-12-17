@@ -13,7 +13,6 @@ export const CARD_WIDTH = 276;
 export const CARD_HEIGHT = 106;
 const CARD_GAP = 49;
 const CARD_STRIDE = CARD_WIDTH + CARD_GAP;
-const partnerColor = "#986c31";
 
 type Group = { id: string; members: string[] };
 type Pair = [string, string];
@@ -106,7 +105,7 @@ function partnershipEdge(
     focusable: false,
     interactionWidth: 0,
     style: {
-      stroke: partnerColor,
+      stroke: "var(--partnership)",
       fill: "none",
       strokeWidth: 1.7,
       strokeDasharray: "5 5",

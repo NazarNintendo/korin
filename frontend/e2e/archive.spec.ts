@@ -2,7 +2,9 @@ import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 import type { Graph, Person } from "../src/domain";
 
-test.use({ deviceScaleFactor: 2 });
+const deviceScale = 2;
+const exportScale = 4;
+test.use({ deviceScaleFactor: deviceScale });
 
 async function exportTree(page: Page) {
   const pending = page.waitForEvent("download");
@@ -38,6 +40,9 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(
     page.getByRole("heading", { name: "Start with yourself" }),
   ).toBeVisible();
+  const stats = page.locator(".tree-stats dd");
+  const inspectorIdentity = page.locator("#person-inspector .identity");
+  await expect(stats).toHaveText(["0 / 0", "0 / 0"]);
   if (process.env.KORIN_E2E_SCREENSHOTS) {
     await page.screenshot({
       path: `${process.env.KORIN_E2E_SCREENSHOTS}/empty.png`,
@@ -89,6 +94,23 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator(".person-card")).toHaveCount(1);
+  await expect(page.locator(".person-card .card-age")).toHaveText(/^\(\d+\)$/);
+  await expect(page.locator(".person-card .card-portrait")).toHaveJSProperty(
+    "naturalWidth",
+    192,
+  );
+  await expect(stats).toHaveText(["1 / 1", "1 / 1"]);
+  await expect(inspectorIdentity.locator(".card-portrait")).toHaveAttribute(
+    "src",
+    (await page.locator(".person-card .card-portrait").getAttribute("src"))!,
+  );
+  await expect(inspectorIdentity.locator(".card-age")).toHaveText(/^\(\d+\)$/);
+  await expect(
+    inspectorIdentity.getByRole("img", { name: "Male" }),
+  ).toBeVisible();
+  await expect(
+    inspectorIdentity.getByRole("img", { name: "Living" }),
+  ).toBeVisible();
   const home = await (await request.get("/api/home")).json();
   const homePerson: Person = await (
     await request.get(`/api/people/${home.id}`)
@@ -107,6 +129,14 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Олексій/ })).toBeVisible();
+  const partnerCard = page
+    .locator(".person-card")
+    .filter({ hasText: "Соломія Умовна" });
+  await expect(partnerCard.locator(".card-portrait")).toHaveAttribute(
+    "src",
+    /middle-aged-female[-.]/,
+  );
+  await expect(partnerCard.locator(".card-age")).toHaveCount(0);
   const unrelatedMan = await request.post("/api/people", {
     data: { given_name: "Семен", surname: "Умовна", sex: "male" },
   });
@@ -244,6 +274,8 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     ancestorCard.getByRole("img", { name: "Deceased", exact: true }),
   ).toBeVisible();
   await expect(ancestorCard.locator(".lucide-skull")).toHaveCount(1);
+  await expect(ancestorCard.locator(".initials")).toBeVisible();
+  await expect(ancestorCard.locator(".card-age")).toHaveCount(0);
   await page.getByRole("button", { name: "Edit person", exact: true }).click();
   await expect(radio("Deceased")).toBeChecked();
   await page.setViewportSize({ width: 375, height: 640 });
@@ -261,11 +293,17 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   }
   await page.setViewportSize({ width: 1440, height: 960 });
   await radio("Female").press("Space");
+  await select("Death date").selectOption("exact");
+  await select("Death date precision").selectOption("year");
+  await dialog.getByLabel("Death date year", { exact: true }).fill("1920");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(
     ancestorCard.getByRole("img", { name: "Female", exact: true }),
   ).toBeVisible();
+  await expect(ancestorCard.locator(".card-age")).toHaveText("(≈70)");
+  await expect(inspectorIdentity.locator(".card-age")).toHaveText("(≈70)");
+  await expect(ancestorCard.locator(".initials")).toBeVisible();
   const shared = await request.post("/api/relationships", {
     data: {
       source: ancestor.id,
@@ -306,6 +344,27 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(page.locator(".person-card")).toHaveCount(6);
   await expect(page.locator(".junction")).toHaveCount(2);
   await expect(page.getByRole("heading", { name: /Олексій/ })).toBeVisible();
+  await expect(stats).toHaveText(["6 / 8", "3 / 3"]);
+  await expect(page.locator(".generation-index li")).toHaveText([
+    "-1",
+    "0",
+    "+1",
+  ]);
+  const highlight = page.locator("path.edge-highlight").first();
+  await expect(highlight).not.toHaveCSS("display", "none");
+  const sweep = page.locator(".edge-highlight linearGradient");
+  await expect
+    .poll(() =>
+      sweep.evaluate((element) => {
+        const { animVal } = (element as SVGLinearGradientElement)
+          .gradientTransform;
+        return animVal.numberOfItems ? animVal.getItem(0).matrix.f : 0;
+      }),
+    )
+    .toBeGreaterThan(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(highlight).toHaveCSS("display", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect
     .poll(() =>
       page.locator(".person-card").evaluateAll((cards) => {
@@ -376,13 +435,21 @@ test("build and correct a family from the tree", async ({ page, request }) => {
       cards,
       width:
         Math.ceil(Math.max(...bounds.map(({ x, width }) => x + width))) - left,
+      height:
+        Math.ceil(Math.max(...bounds.map(({ y, height }) => y + height))) - top,
+      legendHeight:
+        document.querySelector<HTMLElement>(".canvas-legend")?.offsetHeight ??
+        0,
     };
   });
   expect(rendered.cards.some((card) => card.offscreen)).toBe(true);
   const zoomed = await graphZoom();
   const full = await exportTree(page);
   expect(await graphZoom()).toBeGreaterThanOrEqual(zoomed);
-  expect(full.width).toBe(2 * (rendered.width + 64));
+  expect(full.width).toBe(exportScale * (rendered.width + 64));
+  expect(full.height).toBe(
+    exportScale * (rendered.height + 64 + rendered.legendHeight),
+  );
   const colors = await page.evaluate(
     async ({ data, samples }) => {
       const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
@@ -401,8 +468,8 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     {
       data: full.png.toString("base64"),
       samples: rendered.cards.map(({ x, y, width, height }) => ({
-        x: Math.round(2 * (x - rendered.left + width - 8 + 32)),
-        y: Math.round(2 * (y - rendered.top + height / 2 + 32)),
+        x: Math.round(exportScale * (x - rendered.left + width - 8 + 32)),
+        y: Math.round(exportScale * (y - rendered.top + height / 2 + 32)),
       })),
     },
   );
@@ -428,20 +495,29 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     })
     .click();
   await expect(page.locator(".person-card")).toHaveCount(1);
+  await expect(stats).toHaveText(["1 / 8", "1 / 3"]);
+  await expect(
+    page.getByRole("button", { name: "Download PNG", exact: true }),
+  ).toBeEnabled();
   await page.getByRole("button", { name: "Fit view", exact: true }).click();
   await expect.poll(graphZoom).toBe(1);
   const name = page.locator(".person-card .card-copy strong");
-  const offset = await name.evaluate((element) => {
+  const offset = await name.evaluate((element, scale) => {
     const nameRect = element.getBoundingClientRect();
-    const cardRect = element.closest(".person-card")!.getBoundingClientRect();
+    const card = element.closest(".person-card")!;
+    const cardRect = card.getBoundingClientRect();
     const style = getComputedStyle(element);
     return {
-      x: Math.round(2 * (32 + nameRect.left - cardRect.left)),
-      y: Math.round(2 * (32 + nameRect.top - cardRect.top)),
+      x: Math.round(scale * (32 + nameRect.left - cardRect.left)),
+      y: Math.round(scale * (32 + nameRect.top - cardRect.top)),
       family: style.fontFamily,
       weight: style.fontWeight,
+      inkRed: Number(style.color.match(/\d+/)![0]),
+      backgroundRed: Number(
+        getComputedStyle(card).backgroundColor.match(/\d+/)![0],
+      ),
     };
-  });
+  }, deviceScale);
   expect(offset.family).toContain("Lora");
   expect(offset.weight).toBe("600");
   const liveName = await name.screenshot();
@@ -449,25 +525,39 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   expect(collapsed.width).toBeLessThan(full.width);
   expect(collapsed.height).toBeLessThan(full.height);
   const lettering = await page.evaluate(
-    async ({ live, exported, x, y }) => {
-      async function pixels(data: string) {
+    async ({
+      live,
+      exported,
+      x,
+      y,
+      comparisonScale,
+      inkRed,
+      backgroundRed,
+    }) => {
+      async function pixels(data: string, scale = 1) {
         const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
         const bitmap = await createImageBitmap(
           new Blob([bytes], { type: "image/png" }),
         );
         const canvas = document.createElement("canvas");
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
+        canvas.width = bitmap.width * scale;
+        canvas.height = bitmap.height * scale;
         const context = canvas.getContext("2d")!;
-        context.drawImage(bitmap, 0, 0);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
         return {
-          width: bitmap.width,
-          height: bitmap.height,
-          rgba: context.getImageData(0, 0, bitmap.width, bitmap.height).data,
+          width: canvas.width,
+          height: canvas.height,
+          rgba: context.getImageData(0, 0, canvas.width, canvas.height).data,
         };
       }
       const actual = await pixels(live);
-      const captured = await pixels(exported);
+      const captured = await pixels(exported, comparisonScale);
+      // Keep partial glyph coverage when comparing antialiased pixels.
+      const ink = (red: number) =>
+        Math.max(
+          0,
+          Math.min(1, (red - backgroundRed) / (inkRed - backgroundRed)),
+        );
       let best = { similarity: 0, coverage: 0 };
       // The live card can sit on a fractional pixel after fitting the canvas.
       for (let dy = -2; dy <= 2; dy++) {
@@ -477,15 +567,17 @@ test("build and correct a family from the tree", async ({ page, request }) => {
           let commonInk = 0;
           for (let row = 0; row < actual.height; row++) {
             for (let col = 0; col < actual.width; col++) {
-              const isLiveInk =
-                actual.rgba[4 * (row * actual.width + col)] > 130;
-              const isExportInk =
+              const livePixel = ink(
+                actual.rgba[4 * (row * actual.width + col)],
+              );
+              const exportPixel = ink(
                 captured.rgba[
                   4 * ((y + dy + row) * captured.width + x + dx + col)
-                ] > 130;
-              liveInk += Number(isLiveInk);
-              exportInk += Number(isExportInk);
-              commonInk += Number(isLiveInk && isExportInk);
+                ],
+              );
+              liveInk += livePixel;
+              exportInk += exportPixel;
+              commonInk += Math.min(livePixel, exportPixel);
             }
           }
           const similarity = (2 * commonInk) / (liveInk + exportInk);
@@ -500,10 +592,14 @@ test("build and correct a family from the tree", async ({ page, request }) => {
       exported: collapsed.png.toString("base64"),
       x: offset.x,
       y: offset.y,
+      comparisonScale: deviceScale / exportScale,
+      inkRed: offset.inkRed,
+      backgroundRed: offset.backgroundRed,
     },
   );
-  expect(lettering.similarity).toBeGreaterThan(0.85);
-  expect(lettering.coverage).toBeCloseTo(1, 1);
+  // Rasterizing and downsampling light text on the dark card shifts glyph-edge coverage.
+  expect(lettering.similarity).toBeGreaterThan(0.84);
+  expect(Math.abs(lettering.coverage - 1)).toBeLessThan(0.1);
   await page
     .getByRole("button", {
       name: "Expand branch for Олексій Миколайович Навчальний-Лук’яненко",

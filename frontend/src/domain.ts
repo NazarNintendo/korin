@@ -55,6 +55,8 @@ export type Graph = {
   more: string[];
   limited: boolean;
 };
+export type TreeGraph = Graph & { generations: number };
+export type ArchiveStats = { people: number; generations: number };
 export type RelativeAction =
   | "father"
   | "mother"
@@ -186,6 +188,55 @@ export function lifeLabel(
   if (person.death.qualifier !== "unknown")
     return `${formatDate(person.birth, language)} – ${formatDate(person.death, language)}`;
   return `${t("b.", "нар.")} ${formatDate(person.birth, language)}`;
+}
+
+type CalendarDay = { year: number; month: number; day: number };
+type AgeDate = { first: CalendarDay; last: CalendarDay; exact: boolean };
+
+function ageDate({ qualifier, start }: DateValue): AgeDate | undefined {
+  if (!start || (qualifier !== "exact" && qualifier !== "circa")) return;
+  const { year, month, day } = start;
+  const last = new Date(0);
+  last.setUTCFullYear(year, month ?? 12, 0);
+  return {
+    first: { year, month: month ?? 1, day: day ?? 1 },
+    last: { year, month: month ?? 12, day: day ?? last.getUTCDate() },
+    exact: qualifier === "exact" && month != null && day != null,
+  };
+}
+
+function completedYears(birth: CalendarDay, end: CalendarDay) {
+  const beforeBirthday =
+    end.month < birth.month ||
+    (end.month === birth.month && end.day < birth.day);
+  return end.year - birth.year - Number(beforeBirthday);
+}
+
+export function personAge(
+  person: Pick<PersonFields, "birth" | "death" | "life_status">,
+  today = new Date(),
+) {
+  if (person.life_status === "unknown") return;
+  const birth = ageDate(person.birth);
+  if (!birth) return;
+  const current = {
+    year: today.getFullYear(),
+    month: today.getMonth() + 1,
+    day: today.getDate(),
+  };
+  const end =
+    person.life_status === "living"
+      ? { first: current, last: current, exact: true }
+      : ageDate(person.death);
+  if (!end) return;
+
+  const oldest = completedYears(birth.first, end.last);
+  if (oldest < 0) return;
+  const youngest = Math.max(0, completedYears(birth.last, end.first));
+  return {
+    years: Math.round((youngest + oldest) / 2),
+    approximate: !birth.exact || !end.exact,
+  };
 }
 
 export const parentRoleLabel = (role: ParentDetails["role"], t: Translate) =>

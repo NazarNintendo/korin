@@ -63,7 +63,7 @@ export async function downloadTree(canvas: HTMLElement, nodes: Rect) {
   viewport.style.transform = `translate(${padding - left}px, ${padding - top}px) scale(1)`;
   snapshot
     .querySelectorAll(
-      ".react-flow__background, .react-flow__controls, .branch-toggle, .canvas-message",
+      ".react-flow__background, .react-flow__controls, .branch-toggle, .canvas-message, .generation-guides, .generation-index, .edge-highlight",
     )
     .forEach((element) => element.remove());
   snapshot.classList.add("tree-export");
@@ -95,9 +95,9 @@ export async function downloadTree(canvas: HTMLElement, nodes: Rect) {
     png = await toBlob(snapshot, {
       width,
       height,
-      pixelRatio: Math.max(2, window.devicePixelRatio),
+      pixelRatio: 2 * Math.max(2, window.devicePixelRatio),
       backgroundColor: getComputedStyle(canvas)
-        .getPropertyValue("--paper")
+        .getPropertyValue("--canvas")
         .trim(),
       fontEmbedCSS,
     });

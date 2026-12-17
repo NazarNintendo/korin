@@ -1,7 +1,10 @@
+from graphlib import TopologicalSorter
+from uuid import UUID
+
 from neo4j import AsyncManagedTransaction
 
-from .models import Graph, View
-from .repository import EDGE, get_person
+from .models import ArchiveStats, Graph, TreeGraph, View
+from .repository import EDGE, archive_parentage, get_person
 from .storage import person_row, relationship_row, rows
 
 LIMIT = 180
@@ -10,6 +13,22 @@ PATHS = {
     View.descendants: "(origin)-[:PARENT_OF]->(next:Person)",
     View.extended: "(origin)-[:PARENT_OF|PARTNER_OF]-(next:Person)",
 }
+
+
+def generation_count[PersonId](parents: dict[PersonId, list[PersonId]]) -> int:
+    """Count the people on the longest parent–child line, including both ends."""
+    ancestry = TopologicalSorter(parents)
+    ancestry.prepare()
+    generations = 0
+    while ancestry.is_active():
+        ancestry.done(*ancestry.get_ready())
+        generations += 1
+    return generations
+
+
+async def archive_stats(tx: AsyncManagedTransaction) -> ArchiveStats:
+    parents = await archive_parentage(tx)
+    return ArchiveStats(people=len(parents), generations=generation_count(parents))
 
 
 async def adjacent(tx: AsyncManagedTransaction, person_id: str) -> Graph:
@@ -37,7 +56,7 @@ async def neighborhood(
     depth: int,
     blocked: set[str],
     expanded: set[str],
-) -> Graph:
+) -> TreeGraph:
     await get_person(tx, focus)
     visible = {focus}
     frontier = {focus}
@@ -85,9 +104,16 @@ async def neighborhood(
         "WHERE NOT next.id IN $ids RETURN DISTINCT origin.id AS id ORDER BY id",
         ids=ids,
     )
-    return Graph(
-        people=[person_row(row) for row in people],
-        relationships=[relationship_row(row) for row in edges],
+    people_in_view = [person_row(row) for row in people]
+    relationships = [relationship_row(row) for row in edges]
+    parents: dict[UUID, list[UUID]] = {person.id: [] for person in people_in_view}
+    for relationship in relationships:
+        if relationship.details.type == "parent":
+            parents[relationship.target].append(relationship.source)
+    return TreeGraph(
+        people=people_in_view,
+        relationships=relationships,
         more=[row["id"] for row in more],
         limited=limited,
+        generations=generation_count(parents),
     )

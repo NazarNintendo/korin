@@ -51,7 +51,7 @@ function parentEdge(
     interactionWidth: 0,
     style: {
       fill: "none",
-      stroke: "#59704a",
+      stroke: "var(--parentage)",
       strokeWidth: 1.7,
       strokeLinecap: "round",
       strokeLinejoin: "round",

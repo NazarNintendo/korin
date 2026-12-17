@@ -38,6 +38,16 @@ EDGE = (
 )
 
 
+async def archive_parentage(tx: AsyncManagedTransaction) -> dict[str, list[str]]:
+    records = await rows(
+        tx,
+        "MATCH (person:Person) "
+        "OPTIONAL MATCH (parent:Person)-[:PARENT_OF]->(person) "
+        "RETURN person.id AS id, collect(DISTINCT parent.id) AS parents",
+    )
+    return {record["id"]: record["parents"] for record in records}
+
+
 async def get_person(tx: AsyncManagedTransaction, person_id: str) -> Person:
     return await one(
         tx,

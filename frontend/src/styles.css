@@ -1,17 +1,26 @@
 :root {
   font-family: "Source Sans 3", system-ui, sans-serif;
   --serif: "Lora", Georgia, serif;
-  --ink: #172c22;
-  --green: #18372b;
-  --green-hover: #284a3a;
-  --muted: #5f6658;
-  --gold: #906633;
-  --line: #d7cebc;
-  --outline: #938c78;
-  --paper: #f7f4ea;
-  --panel: #fcfaf4;
-  --surface: #fdfbf5;
-  --danger: #8c372b;
+  color-scheme: dark;
+  --ink: #e5e7d9;
+  --muted: #adb6a5;
+  --gold: #c9ae79;
+  --green: #344b3a;
+  --green-hover: #405842;
+  --line: #39463b;
+  --outline: #556252;
+  --paper: #1c241e;
+  --canvas: #19221c;
+  --panel: #212a23;
+  --surface: #273229;
+  --hover: #303d31;
+  --grid: #354338;
+  --parentage: #829877;
+  --partnership: #ad9062;
+  --danger: #e0a99a;
+  --danger-surface: #392c28;
+  --danger-line: #6b4f43;
+  --shadow: #0d160f60;
   color: var(--ink);
   background: var(--paper);
   font-synthesis: none;
@@ -75,7 +84,7 @@ button svg {
   justify-content: space-between;
   gap: 22px;
   border-bottom: 1px solid var(--line);
-  background: #faf7ef;
+  background: var(--panel);
   z-index: 5;
 }
 .brand,
@@ -91,7 +100,7 @@ button svg {
   height: 47px;
   border-radius: 8px;
   background: var(--green);
-  color: #dfbd79;
+  color: var(--gold);
 }
 .brand-icon svg {
   width: 28px;
@@ -151,7 +160,7 @@ button svg {
 .button-primary {
   background: var(--green);
   border-color: var(--green);
-  color: #fffaf0;
+  color: var(--ink);
 }
 .button-primary:hover:not(:disabled) {
   background: var(--green-hover);
@@ -163,15 +172,15 @@ button svg {
 }
 .button-outline:hover:not(:disabled),
 .button-ghost:hover:not(:disabled) {
-  background: #efeade;
+  background: var(--hover);
   border-color: var(--line);
 }
 .button-danger {
-  border-color: #b36a5e;
+  border-color: var(--danger-line);
   color: var(--danger);
 }
 .button-danger:hover:not(:disabled) {
-  background: #fae7e1;
+  background: var(--danger-surface);
 }
 .button:disabled {
   opacity: 0.48;
@@ -227,7 +236,7 @@ button svg {
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--surface);
-  box-shadow: 0 8px 26px #302b1b24;
+  box-shadow: 0 8px 26px var(--shadow);
 }
 .matches {
   max-height: 220px;
@@ -253,7 +262,7 @@ button svg {
   overflow-wrap: anywhere;
 }
 .search-result:hover {
-  background: #f1eddf;
+  background: var(--hover);
 }
 .search-result:focus-visible {
   outline-offset: -3px;
@@ -286,12 +295,47 @@ button svg {
   padding: 28px 29px 14px;
   z-index: 2;
 }
+.tree-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-bottom: 20px;
+}
 .tree-toolbar h1 {
   font-weight: 600;
   font-size: clamp(35px, 4vw, 53px);
   letter-spacing: -0.045em;
   line-height: 1.16;
-  margin: 0 0 20px;
+}
+.tree-stats {
+  display: flex;
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+.tree-stats > div {
+  padding-inline: 16px;
+  border-inline-start: 1px solid var(--line);
+}
+.tree-stats > div:last-child {
+  padding-inline-end: 0;
+}
+.tree-stats dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.tree-stats dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.tree-stats dd span {
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 400;
 }
 .tree-tools {
   display: flex;
@@ -323,7 +367,7 @@ button svg {
 }
 .segment .button[aria-pressed="true"] {
   background: var(--green);
-  color: #fffaf0;
+  color: var(--ink);
   opacity: 1;
 }
 .segment .button:focus-visible {
@@ -344,23 +388,84 @@ button svg {
   min-height: 32px;
 }
 .canvas {
+  --generation-inset: 24px;
   flex: 1;
   min-height: 440px;
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
 }
 .canvas > .react-flow {
+  --xy-background-color: transparent;
   position: absolute;
   inset: 0;
 }
 .canvas:not(:has(.react-flow)) {
-  background-image: radial-gradient(#ddd4c0 0.7px, transparent 0.7px);
+  background-image: radial-gradient(var(--grid) 0.7px, transparent 0.7px);
   background-size: 19px 19px;
 }
 .tree-export {
-  background-image: radial-gradient(#d6cdb8 0.7px, transparent 0.7px);
+  border-top: 0;
+  background-image: radial-gradient(var(--grid) 0.7px, transparent 0.7px);
   background-size: 19px 19px;
+}
+.generation-guides,
+.generation-index {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.generation-guides {
+  z-index: 0;
+}
+.generation-guides span {
+  position: absolute;
+  inset-inline: calc(var(--generation-inset) + 17px) 0;
+  border-top: 1px dashed #75816b55;
+}
+.generation-guides span[data-generation="0"] {
+  border-color: #b9aa775c;
+}
+.generation-index {
+  z-index: 5;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.generation-index li {
+  position: absolute;
+  left: var(--generation-inset);
+  transform: translateY(-50%);
+  display: grid;
+  min-width: 34px;
+  min-height: 23px;
+  padding-inline: 4px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.generation-index li[data-generation="0"] {
+  background: #343a2b;
+  border-color: #696445;
+  color: var(--gold);
+}
+.edge-highlight {
+  position: absolute;
+  fill: none;
+  stroke-width: 2.3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.edge-highlight stop {
+  stop-color: #d7c894;
 }
 .canvas-legend {
   position: absolute;
@@ -371,7 +476,7 @@ button svg {
   gap: 3px;
   padding: 7px 10px;
   border-radius: 5px;
-  background: #f7f4eae8;
+  background: var(--canvas);
   font-size: 13px;
   color: var(--muted);
   pointer-events: none;
@@ -383,10 +488,10 @@ button svg {
 }
 .canvas-legend i {
   width: 29px;
-  border-top: 2px solid #59704a;
+  border-top: 2px solid var(--parentage);
 }
 .canvas-legend span + span i {
-  border-top: 2px dashed #986c31;
+  border-top: 2px dashed var(--partnership);
 }
 .canvas-message,
 .empty-state {
@@ -428,9 +533,9 @@ button svg {
   display: grid;
   place-items: center;
   background: var(--green);
-  outline: 1px solid #b39768;
+  outline: 1px solid var(--gold);
   outline-offset: 5px;
-  color: #dfbd79;
+  color: var(--gold);
 }
 .empty-state .button {
   margin-top: 9px;
@@ -448,26 +553,26 @@ button svg {
   position: relative;
   width: 100%;
   height: 100%;
-  border: 1px solid #9c927b;
+  border: 1px solid var(--outline);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 4px 7px #30271916;
+  box-shadow: 0 4px 7px var(--shadow);
 }
 .person-card[data-focus="true"] {
-  color: #fff9e7;
+  color: var(--ink);
   background: var(--green);
-  border-color: #385344;
+  border-color: #60755e;
 }
 .person-card[data-life="deceased"] {
-  background: #f0eee8;
-  border-color: #a49e91;
+  background: #2b302b;
+  border-color: #565c50;
 }
 .person-card[data-life="deceased"][data-focus="true"] {
-  background: #454d47;
-  border-color: #595f59;
+  background: #363f36;
+  border-color: #667164;
 }
 .person-card[data-selected="true"] {
-  outline: 2px solid #a37b42;
+  outline: 2px solid var(--gold);
   outline-offset: 3px;
 }
 .person-hit {
@@ -483,7 +588,7 @@ button svg {
   background: transparent;
 }
 .person-hit:hover {
-  background: #91704113;
+  background: #adc28d0c;
 }
 .card-copy {
   display: grid;
@@ -504,7 +609,15 @@ button svg {
   color: var(--muted);
 }
 .person-card[data-focus="true"] .card-copy small {
-  color: #e6ddc5;
+  color: #cdd4bd;
+}
+.card-age {
+  white-space: nowrap;
+}
+.card-portrait {
+  border-radius: 50%;
+  background: #39493a;
+  object-fit: cover;
 }
 .initials {
   display: grid;
@@ -513,20 +626,20 @@ button svg {
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  color: #34452e;
-  background: #e1e4d1;
-  border: 1px solid #c7cdb7;
+  color: #d4dfc2;
+  background: #39493a;
+  border: 1px solid #556851;
   font: 600 16px/1 var(--serif);
   text-transform: uppercase;
 }
 .person-card[data-focus="true"] .initials {
-  background: #ebdfb6;
-  border-color: #ebdfb6;
+  background: #506045;
+  border-color: #506045;
 }
-.person-card[data-life="deceased"] .initials {
-  color: #464b43;
-  background: #deddd4;
-  border-color: #c5c4ba;
+.card-identity[data-life="deceased"] .initials {
+  color: #cbcdc0;
+  background: #3c443a;
+  border-color: #5c6659;
 }
 .card-identity {
   flex: 0 0 auto;
@@ -550,29 +663,26 @@ button svg {
   height: 13px;
 }
 .card-marker[data-marker="male"] {
-  color: #265a76;
-  background: #deebf1;
+  color: #abc8d7;
+  background: #344750;
 }
 .card-marker[data-marker="female"] {
-  color: #853b64;
-  background: #f1e1e9;
+  color: #d3adc0;
+  background: #4b3944;
 }
 .card-marker[data-marker="living"] {
-  color: #36634c;
-  background: #e3ebdc;
+  color: #b6cba5;
+  background: #334a37;
 }
 .card-marker[data-marker="deceased"] {
-  color: #54564e;
-  background: #e4e2db;
+  color: #c1c4b7;
+  background: #42483e;
 }
 .card-home {
   position: absolute;
   top: 5px;
   right: 7px;
   color: var(--gold);
-}
-.person-card[data-focus="true"] .card-home {
-  color: #e4be77;
 }
 .branch-toggle {
   position: absolute;
@@ -584,7 +694,7 @@ button svg {
   width: 23px;
   min-width: 23px;
   min-height: 23px;
-  box-shadow: 0 2px 3px #30271925;
+  box-shadow: 0 2px 3px var(--shadow);
 }
 .branch-toggle svg {
   width: 14px;
@@ -595,7 +705,7 @@ button svg {
   pointer-events: none;
 }
 .junction {
-  background: #59704a;
+  background: var(--parentage);
   position: relative;
   width: 6px;
   height: 6px;
@@ -607,6 +717,7 @@ button svg {
   overflow: hidden;
   flex-direction: row;
   margin: 20px 24px;
+  z-index: 6;
 }
 .react-flow__controls .react-flow__controls-button {
   width: 34px;
@@ -616,7 +727,7 @@ button svg {
   border: 0;
 }
 .react-flow__controls .react-flow__controls-button:hover {
-  background: #efeade;
+  background: var(--hover);
 }
 .react-flow__controls
   .react-flow__controls-button
@@ -653,6 +764,9 @@ button svg {
   height: 53px;
   font-size: 20px;
 }
+.identity .card-identity {
+  gap: 5px;
+}
 .identity h2 {
   font-size: clamp(21px, 2.15vw, 32px);
   line-height: 1.17;
@@ -677,9 +791,6 @@ button svg {
 .identity-details dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-.identity-details dd:last-child {
-  text-transform: capitalize;
 }
 .inspector-actions {
   display: flex;
@@ -772,7 +883,7 @@ button svg {
   position: fixed;
   z-index: 20;
   inset: 0;
-  background: #15282075;
+  background: #0e1510aa;
 }
 .dialog-content {
   position: fixed;
@@ -788,7 +899,7 @@ button svg {
   background: var(--surface);
   border: 1px solid var(--outline);
   border-radius: 9px;
-  box-shadow: 0 18px 65px #13251c60;
+  box-shadow: 0 18px 65px var(--shadow);
 }
 .dialog-content:focus {
   outline: none;
@@ -853,7 +964,7 @@ button svg {
   min-width: 0;
   width: 100%;
   color: var(--ink);
-  background: #fffdf8;
+  background: var(--paper);
   padding: 7px 8px;
   border: 1px solid var(--outline);
   border-radius: 5px;
@@ -881,7 +992,7 @@ button svg {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border: 1px solid var(--outline);
   border-radius: 5px;
-  background: #fffdf8;
+  background: var(--paper);
 }
 .person-toggle-option {
   position: relative;
@@ -913,7 +1024,7 @@ button svg {
   cursor: pointer;
 }
 .person-toggle-option input:checked + span {
-  color: #fff9e7;
+  color: var(--ink);
   background: var(--green);
 }
 .person-toggle-option input:disabled:not(:checked) + span {
@@ -976,13 +1087,13 @@ button svg {
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #f3eddf;
+  background: var(--paper);
   overflow-wrap: anywhere;
 }
 .error-note {
   color: var(--danger);
-  background: #f8eae4;
-  border-color: #dec0b6;
+  background: var(--danger-surface);
+  border-color: var(--danger-line);
   white-space: pre-line;
 }
 .app-alert {
@@ -1025,9 +1136,9 @@ button svg {
   width: max-content;
   max-width: 90vw;
   border-radius: 6px;
-  color: #fffaeb;
+  color: var(--ink);
   background: var(--green);
-  box-shadow: 0 4px 16px #172c2238;
+  box-shadow: 0 4px 16px var(--shadow);
 }
 
 @media (min-width: 761px) {
@@ -1094,8 +1205,14 @@ button svg {
   .tree-toolbar {
     padding: 17px 14px 10px;
   }
-  .tree-toolbar h1 {
+  .tree-heading {
     margin-bottom: 12px;
+  }
+  .tree-stats > div {
+    padding-inline: 8px;
+  }
+  .tree-stats dd {
+    font-size: 19px;
   }
   .tree-tools {
     row-gap: 8px;
@@ -1104,6 +1221,7 @@ button svg {
     font-size: 14px;
   }
   .canvas {
+    --generation-inset: 13px;
     min-height: 345px;
   }
   .canvas-legend {
@@ -1183,6 +1301,9 @@ button svg {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .edge-highlight {
+    display: none;
+  }
   *,
   *::before,
   *::after {

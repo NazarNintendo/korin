@@ -24,16 +24,15 @@ import {
   Home,
   Maximize,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  initials,
-  lifeLabel,
-  lifeStatusLabel,
-  personName,
-  type Graph,
-  type Person,
-  type View,
-} from "../domain";
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { personName, type Graph, type Person, type View } from "../domain";
 import { downloadTree } from "../export-tree";
 import {
   CARD_HEIGHT,
@@ -43,7 +42,7 @@ import {
   type LayoutInput,
 } from "../layout";
 import { useLocale } from "../locale";
-import { lifeMarkers, sexMarkers } from "./person-markers";
+import { PersonLifespan, PersonPortrait } from "./person-identity";
 import { Button } from "./ui/button";
 
 type Card = Node<
@@ -60,16 +59,9 @@ type Card = Node<
 >;
 
 function PersonCard({ data }: NodeProps<Card>) {
-  const { language, t } = useLocale();
+  const { t } = useLocale();
   const { person, focused, home, selected, branch, onSelect, onBranch } = data;
   const name = personName(person, t);
-  const sex = sexMarkers[person.sex];
-  const sexLabel = t(sex.label, sex.ukrainian);
-  const status = lifeStatusLabel(person.life_status, person.sex, t);
-  const life =
-    person.life_status === "unknown"
-      ? undefined
-      : lifeMarkers[person.life_status];
   return (
     <div
       className="person-card"
@@ -88,30 +80,12 @@ function PersonCard({ data }: NodeProps<Card>) {
         onClick={() => onSelect(person.id)}
         title={name}
       >
-        <span className="card-identity">
-          <span className="initials">{initials(person, t)}</span>
-          <span className="card-markers">
-            <span
-              className="card-marker"
-              data-marker={sex.value}
-              title={sexLabel}
-            >
-              <sex.Icon size={13} role="img" aria-label={sexLabel} />
-            </span>
-            {life && (
-              <span
-                className="card-marker"
-                data-marker={life.value}
-                title={status}
-              >
-                <life.Icon size={13} role="img" aria-label={status} />
-              </span>
-            )}
-          </span>
-        </span>
+        <PersonPortrait person={person} size={42} />
         <span className="card-copy">
           <strong>{name}</strong>
-          <small>{lifeLabel(person, language)}</small>
+          <small>
+            <PersonLifespan person={person} />
+          </small>
         </span>
         {home && (
           <span
@@ -157,11 +131,24 @@ function Junction() {
 }
 
 const nodeTypes = { person: PersonCard, junction: Junction };
-const gridColor = "#d6cdb8";
+const gridColor = "var(--grid)";
 
-function RelationshipEdge({ data, style }: EdgeProps<Edge<{ path: string }>>) {
+function RelationshipEdge({
+  data,
+  style,
+}: EdgeProps<Edge<{ path: string; highlight?: string }>>) {
   return (
-    <BaseEdge path={data?.path ?? ""} style={style} interactionWidth={0} />
+    <>
+      <BaseEdge path={data?.path ?? ""} style={style} interactionWidth={0} />
+      {data?.highlight && (
+        <path
+          className="edge-highlight"
+          d={data.path}
+          stroke={`url(#${data.highlight})`}
+          aria-hidden="true"
+        />
+      )}
+    </>
   );
 }
 
@@ -169,6 +156,114 @@ const edgeTypes = {
   parentage: RelationshipEdge,
   partnership: RelationshipEdge,
 };
+
+function EdgeHighlight({
+  id,
+  top,
+  bottom,
+}: {
+  id: string;
+  top: number;
+  bottom: number;
+}) {
+  const band = 46;
+  const distance = bottom - top + band;
+  const gradient = useRef<SVGLinearGradientElement>(null);
+  useEffect(() => {
+    const element = gradient.current;
+    if (!element) return;
+
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const duration = Math.max(6400, (distance * 1000) / 115);
+    let start: number | undefined;
+    let frame = 0;
+    let lastOffset = -1;
+    const sweep = (now: number) => {
+      start ??= now;
+      const progress = ((now - start) % duration) / (duration * 0.75);
+      const offset = distance * Math.min(progress, 1);
+      if (offset !== lastOffset) {
+        element.setAttribute("gradientTransform", `translate(0 ${offset})`);
+        lastOffset = offset;
+      }
+      frame = requestAnimationFrame(sweep);
+    };
+    function updateMotion() {
+      cancelAnimationFrame(frame);
+      start = undefined;
+      if (!motion.matches) frame = requestAnimationFrame(sweep);
+    }
+    updateMotion();
+    motion.addEventListener("change", updateMotion);
+    return () => {
+      cancelAnimationFrame(frame);
+      motion.removeEventListener("change", updateMotion);
+    };
+  }, [distance]);
+
+  return (
+    <svg className="edge-highlight" width={0} height={0} aria-hidden="true">
+      <defs>
+        {/* The shared vertical sweep follows every routed stroke, including breaks at crossings. */}
+        <linearGradient
+          ref={gradient}
+          id={id}
+          gradientUnits="userSpaceOnUse"
+          x1={0}
+          x2={0}
+          y1={top - band}
+          y2={top}
+        >
+          <stop offset="0" stopOpacity="0" />
+          <stop offset="0.34" stopOpacity="0.16" />
+          <stop offset="0.68" stopOpacity="0.62" />
+          <stop offset="1" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+type GenerationRow = { index: number; center: number };
+
+function GenerationGuides({ rows }: { rows: GenerationRow[] }) {
+  const { t } = useLocale();
+  const offsetY = useStore((state) => state.transform[1]);
+  const zoom = useStore((state) => state.transform[2]);
+  const height = useStore((state) => state.height);
+  const inView = rows
+    .map(({ index, center }) => ({ index, y: offsetY + center * zoom }))
+    .filter(({ y }) => y >= 0 && y <= height);
+
+  return (
+    <>
+      <div className="generation-guides" aria-hidden="true">
+        {inView.map(({ index, y }) => (
+          <span key={index} data-generation={index} style={{ top: y }} />
+        ))}
+      </div>
+      <ol
+        className="generation-index"
+        aria-label={t("Generation rows", "Ряди поколінь")}
+      >
+        {inView.map(({ index, y }) => (
+          <li
+            key={index}
+            data-generation={index}
+            style={{ top: y }}
+            title={
+              index === 0
+                ? t("Focused generation", "Поточне покоління")
+                : undefined
+            }
+          >
+            {index > 0 ? `+${index}` : index}
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
 
 function PositionView({
   fitKey,
@@ -210,8 +305,14 @@ function PositionView({
       width: Math.max(...points.map((point) => point.x)) - x + CARD_WIDTH,
       height: Math.max(...points.map((point) => point.y)) - y + CARD_HEIGHT,
     };
+    const viewport = getViewportForBounds(bounds, width, height, 0.16, 1, {
+      top: "30px",
+      right: "30px",
+      bottom: "80px",
+      left: "66px",
+    });
     void setViewport(
-      getViewportForBounds(bounds, width, height, 0.16, 1, 0.23),
+      { ...viewport, x: Math.round(viewport.x), y: Math.round(viewport.y) },
       { duration: 190 },
     );
   }, [layout, width, height, setViewport]);
@@ -329,6 +430,7 @@ export function Tree({
   onBranch: Card["data"]["onBranch"];
 }) {
   const { t } = useLocale();
+  const highlightId = useId();
   const topology = JSON.stringify({
     people: graph.people.map(({ id }) => ({ id })),
     relationships: graph.relationships.map(
@@ -376,6 +478,18 @@ export function Tree({
   }, [topology, focus, retry]);
   const layout = result?.focus === focus ? result.layout : undefined;
   const arranging = result?.topology !== topology || result?.focus !== focus;
+  const rows = useMemo(() => {
+    if (!layout) return [];
+    const tops = [
+      ...new Set(Object.values(layout.positions).map(({ y }) => y)),
+    ].sort((a, b) => a - b);
+    const focusIndex = tops.indexOf(layout.positions[focus]?.y ?? 0);
+    return tops.map((y, index) => ({
+      index: index - focusIndex,
+      center: y + CARD_HEIGHT / 2,
+    }));
+  }, [layout, focus]);
+  const hasParentage = layout?.edges.some((edge) => edge.type === "parentage");
   const nodes = useMemo(() => {
     if (!layout) return [];
     const visible = new Set<string>();
@@ -421,12 +535,16 @@ export function Tree({
     () =>
       (layout?.edges ?? []).map((edge) => ({
         ...edge,
+        data: edge.data && {
+          ...edge.data,
+          highlight: edge.type === "parentage" ? highlightId : undefined,
+        },
         ariaLabel:
           edge.type === "parentage"
             ? t("Parentage", "Батьківство")
             : t("Partnership", "Партнерство"),
       })),
-    [layout, t],
+    [layout, t, highlightId],
   );
   if (!arranging && result?.error)
     return (
@@ -443,6 +561,7 @@ export function Tree({
   return (
     <ReactFlowProvider>
       <ReactFlow
+        colorMode="dark"
         nodes={nodes}
         edges={edges}
         edgeTypes={edgeTypes}
@@ -482,6 +601,14 @@ export function Tree({
           gap={19}
           size={1}
         />
+        {rows.length > 0 && <GenerationGuides rows={rows} />}
+        {hasParentage && (
+          <EdgeHighlight
+            id={highlightId}
+            top={rows[0].center - CARD_HEIGHT / 2}
+            bottom={rows.at(-1)!.center + CARD_HEIGHT / 2}
+          />
+        )}
         <PositionView
           fitKey={`${focus}:${view}:${focusVersion}`}
           focus={focus}

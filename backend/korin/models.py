@@ -197,6 +197,15 @@ class Graph(Model):
     limited: bool = False
 
 
+class TreeGraph(Graph):
+    generations: int
+
+
+class ArchiveStats(Model):
+    people: int
+    generations: int
+
+
 class Home(Model):
     id: UUID | None = None
 

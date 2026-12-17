@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, lifeLabel, personName, emptyPerson } from "./domain";
+import {
+  emptyPerson,
+  formatDate,
+  lifeLabel,
+  personAge,
+  personName,
+  type DateValue,
+} from "./domain";
 
 describe("genealogical display", () => {
   it("preserves qualifiers and input precision", () => {
@@ -51,5 +58,74 @@ describe("genealogical display", () => {
         birth: { qualifier: "exact", start: { year: 1985 } },
       }),
     ).toBe("b. 1985");
+  });
+});
+
+describe("person age", () => {
+  const today = new Date(2026, 5, 14);
+  const alive = { ...emptyPerson, life_status: "living" } as const;
+  const deceased = { ...emptyPerson, life_status: "deceased" } as const;
+  const exact = (year: number, month?: number, day?: number): DateValue => ({
+    qualifier: "exact",
+    start: { year, month, day },
+  });
+
+  it("counts completed birthdays through today or the date of death", () => {
+    expect(personAge({ ...alive, birth: exact(2008, 6, 15) }, today)).toEqual({
+      years: 17,
+      approximate: false,
+    });
+    expect(
+      personAge(
+        { ...deceased, birth: exact(1950, 6, 14), death: exact(2010, 6, 14) },
+        today,
+      ),
+    ).toEqual({ years: 60, approximate: false });
+    expect(personAge({ ...alive, birth: exact(2026, 6, 14) }, today)).toEqual({
+      years: 0,
+      approximate: false,
+    });
+  });
+
+  it("estimates from the known calendar bounds of partial and circa dates", () => {
+    expect(personAge({ ...alive, birth: exact(1990, 7) }, today)).toEqual({
+      years: 35,
+      approximate: true,
+    });
+    expect(
+      personAge(
+        {
+          ...deceased,
+          birth: { qualifier: "circa", start: { year: 1900 } },
+          death: exact(1975),
+        },
+        today,
+      ),
+    ).toEqual({ years: 75, approximate: true });
+    expect(personAge({ ...alive, birth: exact(2026) }, today)).toEqual({
+      years: 0,
+      approximate: true,
+    });
+  });
+
+  it("omits ages without two usable dates or an explicit living status", () => {
+    const birth = exact(1980, 5, 9);
+    const unusableDates: DateValue[] = [
+      { qualifier: "unknown" },
+      { qualifier: "before", start: { year: 1980 } },
+      { qualifier: "after", start: { year: 1980 } },
+      { qualifier: "range", start: { year: 1980 }, end: { year: 1982 } },
+    ];
+    for (const date of unusableDates) {
+      expect(personAge({ ...alive, birth: date }, today)).toBeUndefined();
+      expect(
+        personAge({ ...deceased, birth, death: date }, today),
+      ).toBeUndefined();
+    }
+    expect(personAge({ ...emptyPerson, birth }, today)).toBeUndefined();
+    expect(personAge({ ...alive, birth: exact(2027) }, today)).toBeUndefined();
+    expect(
+      personAge({ ...deceased, birth, death: exact(1979) }, today),
+    ).toBeUndefined();
   });
 });

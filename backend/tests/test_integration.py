@@ -58,6 +58,7 @@ def test_archive_with_real_neo4j(monkeypatch):
             "Use a fresh disposable database."
         )
         assert body(client.get("/api/people")) == []
+        assert body(client.get("/api/stats")) == {"people": 0, "generations": 0}
 
         def person(given, surname="Навчальний", **fields):
             return body(
@@ -204,6 +205,7 @@ def test_archive_with_real_neo4j(monkeypatch):
             == 409
         )
         namesake = person("Тестовий", "Мар’єнко‑Тест")
+        assert body(client.get("/api/stats")) == {"people": 9, "generations": 3}
         assert {
             match["id"]
             for match in body(client.get("/api/people", params={"q": "МАР'ЄНКО-ТЕСТ"}))
@@ -234,6 +236,7 @@ def test_archive_with_real_neo4j(monkeypatch):
         assert {item["id"] for item in g["people"]} == {ancestor, partner, home, child}
         assert len(g["people"]) == len({item["id"] for item in g["people"]})
         assert len(g["relationships"]) == 4
+        assert g["generations"] == 3
         assert all(edge["details"]["type"] == "parent" for edge in g["relationships"])
         g = body(
             client.get(
@@ -260,6 +263,7 @@ def test_archive_with_real_neo4j(monkeypatch):
             )
         )
         assert [item["id"] for item in collapsed["people"]] == [child]
+        assert collapsed["generations"] == 1
         expanded = body(
             client.get(
                 f"/api/graph/{child}",

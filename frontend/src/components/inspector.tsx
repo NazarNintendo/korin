@@ -10,9 +10,7 @@ import {
 } from "lucide-react";
 import {
   formatDate,
-  initials,
   lifeLabel,
-  lifeStatusLabel,
   personName,
   relationshipLabel,
   relativeActionLabel,
@@ -23,6 +21,7 @@ import {
 import { visibleKin } from "../kinship";
 import { useLocale } from "../locale";
 import type { EditMode } from "./editor";
+import { PersonLifespan, PersonPortrait } from "./person-identity";
 import { sexMarkers } from "./person-markers";
 import { Button } from "./ui/button";
 
@@ -84,39 +83,30 @@ export function Inspector({
             {t("Selected person", "Вибрана особа")}
           </p>
           <div className="identity">
-            <span className="initials">{initials(person, t)}</span>
+            <PersonPortrait person={person} size={53} />
             <div>
               <h2>{personName(person, t)}</h2>
-              <p>{lifeLabel(person, language)}</p>
+              <p>
+                <PersonLifespan person={person} />
+              </p>
             </div>
           </div>
-          <dl className="identity-details">
-            <dt>{t("Sex", "Стать")}</dt>
-            <dd>
-              {t(
-                sexMarkers[person.sex].label,
-                sexMarkers[person.sex].ukrainian,
+          {(person.birth_surname || person.aliases.length > 0) && (
+            <dl className="identity-details">
+              {person.birth_surname && (
+                <>
+                  <dt>{t("Birth surname", "Прізвище при народженні")}</dt>
+                  <dd>{person.birth_surname}</dd>
+                </>
               )}
-            </dd>
-            {person.birth_surname && (
-              <>
-                <dt>{t("Birth surname", "Прізвище при народженні")}</dt>
-                <dd>{person.birth_surname}</dd>
-              </>
-            )}
-            {person.aliases.length > 0 && (
-              <>
-                <dt>{t("Also known as", "Інші імена")}</dt>
-                <dd>{person.aliases.join(", ")}</dd>
-              </>
-            )}
-            {person.life_status !== "unknown" && (
-              <>
-                <dt>{t("Life status", "Статус життя")}</dt>
-                <dd>{lifeStatusLabel(person.life_status, person.sex, t)}</dd>
-              </>
-            )}
-          </dl>
+              {person.aliases.length > 0 && (
+                <>
+                  <dt>{t("Also known as", "Інші імена")}</dt>
+                  <dd>{person.aliases.join(", ")}</dd>
+                </>
+              )}
+            </dl>
+          )}
           <div className="inspector-actions">
             <Button
               variant="outline"

@@ -94,6 +94,7 @@ export function App() {
   const [locate, setLocate] = useState<string>();
   const [notice, setNotice] = useState<[string, string]>();
   const [homeError, setHomeError] = useState("");
+  const stats = useResource("archive-stats", api.stats, revision);
   const home = homeOverride || bootstrap.value?.id || "";
   const focus = activeFocus || home;
   const selected = activeSelection || focus;
@@ -108,6 +109,7 @@ export function App() {
   const selectedPerson =
     detail.value?.people.find((person) => person.id === selected) ??
     graph.value?.people.find((person) => person.id === selected);
+  const emptyTree = bootstrap.value && !focus;
 
   useEffect(() => {
     if (!locate || graph.loading || graph.error || !graph.value) return;
@@ -263,7 +265,43 @@ export function App() {
           aria-label={t("Family tree", "Родинне дерево")}
         >
           <div className="tree-toolbar">
-            <h1>{t("Family tree", "Родинне дерево")}</h1>
+            <div className="tree-heading">
+              <h1>{t("Family tree", "Родинне дерево")}</h1>
+              <dl
+                className="tree-stats"
+                aria-label={t("Shown / in archive", "Показано / в архіві")}
+              >
+                <div
+                  title={t(
+                    "People shown / in archive",
+                    "Показано людей / в архіві",
+                  )}
+                >
+                  <dt>{t("People", "Люди")}</dt>
+                  <dd>
+                    {graph.value?.people.length ?? (emptyTree ? 0 : "—")}
+                    <span> / {stats.value?.people ?? "—"}</span>
+                  </dd>
+                </div>
+                <div
+                  title={t(
+                    "Generations in the longest parent–child line, shown / in archive",
+                    "Покоління в найдовшій лінії батьків і дітей, показано / в архіві",
+                  )}
+                >
+                  <dt>{t("Generations", "Покоління")}</dt>
+                  <dd>
+                    {graph.value?.generations ?? (emptyTree ? 0 : "—")}
+                    <span> / {stats.value?.generations ?? "—"}</span>
+                  </dd>
+                </div>
+              </dl>
+              {stats.error && (
+                <Button variant="ghost" size="small" onClick={stats.retry}>
+                  {t("Retry statistics", "Оновити статистику")}
+                </Button>
+              )}
+            </div>
             <div className="tree-tools">
               <div
                 className="segment"
@@ -350,7 +388,7 @@ export function App() {
                 </Button>
               </div>
             )}
-            {bootstrap.value && !focus && (
+            {emptyTree && (
               <div className="empty-state">
                 <div className="empty-mark">
                   <TreeDeciduous

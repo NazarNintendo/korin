@@ -13,9 +13,10 @@ from neo4j import AsyncGraphDatabase
 from neo4j.exceptions import ServiceUnavailable, SessionExpired
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .graph import adjacent, neighborhood
+from .graph import adjacent, archive_stats, neighborhood
 from .migrations import migrate
 from .models import (
+    ArchiveStats,
     Details,
     Graph,
     Home,
@@ -26,6 +27,7 @@ from .models import (
     RelativeInput,
     RelativeResult,
     Sex,
+    TreeGraph,
     View,
 )
 from .repository import Repository, get_person, insert_relationship
@@ -167,6 +169,11 @@ async def unlink_relationship(edge_id: UUID, repo: Repo) -> Response:
     return Response(status_code=204)
 
 
+@app.get("/api/stats")
+async def stats(repo: Repo) -> ArchiveStats:
+    return await repo.read(archive_stats)
+
+
 @app.get("/api/graph/{person_id}")
 async def graph(
     person_id: UUID,
@@ -175,7 +182,7 @@ async def graph(
     depth: Annotated[int, Query(ge=1, le=8)] = 2,
     blocked: Annotated[list[UUID] | None, Query(max_length=180)] = None,
     expanded: Annotated[list[UUID] | None, Query(max_length=180)] = None,
-) -> Graph:
+) -> TreeGraph:
     return await repo.read(
         neighborhood,
         str(person_id),
