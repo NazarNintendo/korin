@@ -95,7 +95,7 @@ export async function downloadTree(canvas: HTMLElement, nodes: Rect) {
     png = await toBlob(snapshot, {
       width,
       height,
-      pixelRatio: Math.max(2, window.devicePixelRatio),
+      pixelRatio: 2 * Math.max(2, window.devicePixelRatio),
       backgroundColor: getComputedStyle(canvas)
         .getPropertyValue("--paper")
         .trim(),
