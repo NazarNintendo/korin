@@ -1,5 +1,6 @@
 import {
   Background,
+  BaseEdge,
   ControlButton,
   Controls,
   getViewportForBounds,
@@ -9,21 +10,31 @@ import {
   ReactFlowProvider,
   useReactFlow,
   useStore,
+  type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
 } from "@xyflow/react";
 import ELK from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
-import { ChevronDown, ChevronRight, Home, Maximize } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Home,
+  Maximize,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   initials,
   lifeLabel,
+  lifeStatusLabel,
   personName,
   type Graph,
   type Person,
   type View,
 } from "../domain";
+import { downloadTree } from "../export-tree";
 import {
   CARD_HEIGHT,
   CARD_WIDTH,
@@ -31,6 +42,8 @@ import {
   type Layout,
   type LayoutInput,
 } from "../layout";
+import { useLocale } from "../locale";
+import { lifeMarkers, sexMarkers } from "./person-markers";
 import { Button } from "./ui/button";
 
 type Card = Node<
@@ -47,9 +60,23 @@ type Card = Node<
 >;
 
 function PersonCard({ data }: NodeProps<Card>) {
+  const { language, t } = useLocale();
   const { person, focused, home, selected, branch, onSelect, onBranch } = data;
+  const name = personName(person, t);
+  const sex = sexMarkers[person.sex];
+  const sexLabel = t(sex.label, sex.ukrainian);
+  const status = lifeStatusLabel(person.life_status, person.sex, t);
+  const life =
+    person.life_status === "unknown"
+      ? undefined
+      : lifeMarkers[person.life_status];
   return (
-    <div className="person-card" data-focus={focused} data-selected={selected}>
+    <div
+      className="person-card"
+      data-focus={focused}
+      data-selected={selected}
+      data-life={person.life_status}
+    >
       <Handle type="target" position={Position.Top} />
       <Handle type="source" position={Position.Bottom} />
       <Handle type="target" id="left" position={Position.Left} />
@@ -59,16 +86,39 @@ function PersonCard({ data }: NodeProps<Card>) {
         className="person-hit nodrag nopan"
         aria-pressed={selected}
         onClick={() => onSelect(person.id)}
-        title={personName(person)}
+        title={name}
       >
-        <span className="initials">{initials(person)}</span>
+        <span className="card-identity">
+          <span className="initials">{initials(person, t)}</span>
+          <span className="card-markers">
+            <span
+              className="card-marker"
+              data-marker={sex.value}
+              title={sexLabel}
+            >
+              <sex.Icon size={13} role="img" aria-label={sexLabel} />
+            </span>
+            {life && (
+              <span
+                className="card-marker"
+                data-marker={life.value}
+                title={status}
+              >
+                <life.Icon size={13} role="img" aria-label={status} />
+              </span>
+            )}
+          </span>
+        </span>
         <span className="card-copy">
-          <strong>{personName(person)}</strong>
-          <small>{lifeLabel(person)}</small>
+          <strong>{name}</strong>
+          <small>{lifeLabel(person, language)}</small>
         </span>
         {home && (
-          <span className="card-home" title="Home person">
-            <Home size={13} aria-label="Home person" />
+          <span
+            className="card-home"
+            title={t("Home person", "Початкова особа")}
+          >
+            <Home size={13} aria-label={t("Home person", "Початкова особа")} />
           </span>
         )}
       </button>
@@ -77,7 +127,17 @@ function PersonCard({ data }: NodeProps<Card>) {
           className="branch-toggle nodrag nopan"
           size="icon"
           variant="outline"
-          aria-label={`${branch === "open" ? "Collapse" : "Expand"} branch for ${personName(person)}`}
+          aria-label={
+            branch === "open"
+              ? t(
+                  `Collapse branch for ${name}`,
+                  `Згорнути гілку особи «${name}»`,
+                )
+              : t(
+                  `Expand branch for ${name}`,
+                  `Розгорнути гілку особи «${name}»`,
+                )
+          }
           onClick={() => onBranch(person.id, branch)}
         >
           {branch === "open" ? <ChevronDown /> : <ChevronRight />}
@@ -97,6 +157,18 @@ function Junction() {
 }
 
 const nodeTypes = { person: PersonCard, junction: Junction };
+const gridColor = "#d6cdb8";
+
+function RelationshipEdge({ data, style }: EdgeProps<Edge<{ path: string }>>) {
+  return (
+    <BaseEdge path={data?.path ?? ""} style={style} interactionWidth={0} />
+  );
+}
+
+const edgeTypes = {
+  parentage: RelationshipEdge,
+  partnership: RelationshipEdge,
+};
 
 function PositionView({
   fitKey,
@@ -111,10 +183,20 @@ function PositionView({
   layout?: Layout;
   ready: boolean;
 }) {
-  const { viewportInitialized, setViewport, setCenter, getZoom } =
-    useReactFlow();
+  const { t } = useLocale();
+  const {
+    viewportInitialized,
+    setViewport,
+    setCenter,
+    getZoom,
+    getNodes,
+    getNodesBounds,
+  } = useReactFlow();
   const width = useStore((state) => state.width);
   const height = useStore((state) => state.height);
+  const graphElement = useStore((state) => state.domNode);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const lastFit = useRef("");
   const lastLocate = useRef<string | undefined>(undefined);
   const fit = useCallback(() => {
@@ -174,16 +256,50 @@ function PositionView({
     width,
     height,
   ]);
+  async function exportView() {
+    const canvas = graphElement?.closest<HTMLElement>(".canvas");
+    const nodes = getNodes();
+    if (!canvas || !nodes.length || exporting) return;
+    setExporting(true);
+    setExportFailed(false);
+    try {
+      await downloadTree(canvas, getNodesBounds(nodes));
+    } catch {
+      setExportFailed(true);
+    } finally {
+      setExporting(false);
+    }
+  }
+  const fitLabel = t("Fit view", "Умістити дерево");
+  const downloadLabel = t("Download PNG", "Завантажити PNG");
   return (
-    <Controls
-      showInteractive={false}
-      showFitView={false}
-      position="bottom-left"
-    >
-      <ControlButton onClick={fit} aria-label="Fit view" title="Fit view">
-        <Maximize />
-      </ControlButton>
-    </Controls>
+    <>
+      <Controls
+        showInteractive={false}
+        showFitView={false}
+        position="bottom-left"
+      >
+        <ControlButton onClick={fit} aria-label={fitLabel} title={fitLabel}>
+          <Maximize />
+        </ControlButton>
+        <ControlButton
+          onClick={() => void exportView()}
+          disabled={!ready || exporting}
+          aria-label={downloadLabel}
+          title={downloadLabel}
+        >
+          <Download />
+        </ControlButton>
+      </Controls>
+      {exportFailed && (
+        <p className="canvas-message" role="alert">
+          {t(
+            "The image could not be exported. Try again.",
+            "Не вдалося зберегти зображення. Спробуйте ще раз.",
+          )}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -212,6 +328,7 @@ export function Tree({
   onSelect: Card["data"]["onSelect"];
   onBranch: Card["data"]["onBranch"];
 }) {
+  const { t } = useLocale();
   const topology = JSON.stringify({
     people: graph.people.map(({ id }) => ({ id })),
     relationships: graph.relationships.map(
@@ -227,7 +344,7 @@ export function Tree({
     topology: string;
     focus: string;
     layout?: Layout;
-    error?: string;
+    error?: boolean;
   }>();
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -238,7 +355,7 @@ export function Tree({
         setResult({
           topology,
           focus,
-          error: "The tree layout could not load.",
+          error: true,
         });
     };
     worker.addEventListener("error", fail);
@@ -300,15 +417,26 @@ export function Tree({
     });
     return [...cards, ...layout.junctions];
   }, [layout, graph, blocked, selected, focus, home, view, onSelect, onBranch]);
+  const edges = useMemo(
+    () =>
+      (layout?.edges ?? []).map((edge) => ({
+        ...edge,
+        ariaLabel:
+          edge.type === "parentage"
+            ? t("Parentage", "Батьківство")
+            : t("Partnership", "Партнерство"),
+      })),
+    [layout, t],
+  );
   if (!arranging && result?.error)
     return (
       <div className="canvas-message" role="alert">
-        {result.error}
+        {t("The tree layout could not load.", "Не вдалося побудувати дерево.")}
         <Button
           variant="outline"
           onClick={() => setRetry((attempt) => attempt + 1)}
         >
-          Retry layout
+          {t("Retry layout", "Побудувати ще раз")}
         </Button>
       </div>
     );
@@ -316,7 +444,8 @@ export function Tree({
     <ReactFlowProvider>
       <ReactFlow
         nodes={nodes}
-        edges={layout?.edges ?? []}
+        edges={edges}
+        edgeTypes={edgeTypes}
         nodeTypes={nodeTypes}
         minZoom={0.16}
         maxZoom={2.4}
@@ -327,9 +456,32 @@ export function Tree({
         deleteKeyCode={null}
         connectionLineStyle={{ display: "none" }}
         proOptions={{ hideAttribution: true }}
-        aria-label="Interactive family tree"
+        aria-label={t("Interactive family tree", "Інтерактивне родинне дерево")}
+        ariaLabelConfig={{
+          "controls.ariaLabel": t("Controls", "Керування деревом"),
+          "controls.zoomIn.ariaLabel": t("Zoom In", "Наблизити"),
+          "controls.zoomOut.ariaLabel": t("Zoom Out", "Віддалити"),
+          "controls.fitView.ariaLabel": t("Fit View", "Умістити дерево"),
+          "node.a11yDescription.default": t(
+            "Use the arrow keys to move the node.",
+            "Використовуйте клавіші зі стрілками, щоб перемістити вузол.",
+          ),
+          "node.a11yDescription.keyboardDisabled": t(
+            "Press enter or space to select a node.",
+            "Натисніть Enter або пробіл, щоб вибрати вузол.",
+          ),
+          "edge.a11yDescription.default": t(
+            "Press enter or space to select an edge.",
+            "Натисніть Enter або пробіл, щоб вибрати зв’язок.",
+          ),
+        }}
       >
-        <Background color="#d6cdb8" gap={19} size={1} />
+        <Background
+          color={gridColor}
+          style={{ fill: gridColor }}
+          gap={19}
+          size={1}
+        />
         <PositionView
           fitKey={`${focus}:${view}:${focusVersion}`}
           focus={focus}
@@ -340,7 +492,7 @@ export function Tree({
       </ReactFlow>
       {arranging && !layout && (
         <div className="canvas-message" role="status">
-          Arranging tree…
+          {t("Arranging tree…", "Побудова дерева…")}
         </div>
       )}
     </ReactFlowProvider>

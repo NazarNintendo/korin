@@ -1,11 +1,18 @@
 import type { ELK, ElkNode } from "elkjs/lib/elk-api";
-import type { Edge, Node, XYPosition } from "@xyflow/react";
+import {
+  getSmoothStepPath,
+  Position,
+  type Node,
+  type XYPosition,
+} from "@xyflow/react";
 import type { Graph, Relationship } from "./domain";
+import { bridgeCrossings, type RoutedEdge } from "./line-bridges";
+import { routeParentage } from "./parentage-layout";
 
 export const CARD_WIDTH = 276;
 export const CARD_HEIGHT = 106;
 const CARD_GAP = 49;
-const parentColor = "#59704a";
+const CARD_STRIDE = CARD_WIDTH + CARD_GAP;
 const partnerColor = "#986c31";
 
 type Group = { id: string; members: string[] };
@@ -20,7 +27,7 @@ export type LayoutInput = {
 export type Layout = {
   positions: Record<string, XYPosition>;
   junctions: Node[];
-  edges: Edge[];
+  edges: RoutedEdge[];
 };
 
 function groupPeople(
@@ -68,28 +75,68 @@ function groupPeople(
   return Array.from(members, ([id, people]) => ({ id, members: people }));
 }
 
-function edge(
+function partnershipEdge(
   id: string,
   source: string,
   target: string,
-  partner = false,
-  offset = 0,
-): Edge & { pathOptions: { borderRadius: number; offset: number } } {
+  positions: Record<string, XYPosition>,
+  offset: number,
+): RoutedEdge {
+  const from = positions[source];
+  const to = positions[target];
+  const [path] = getSmoothStepPath({
+    sourceX: from.x + CARD_WIDTH,
+    sourceY: from.y + CARD_HEIGHT / 2,
+    sourcePosition: Position.Right,
+    targetX: to.x,
+    targetY: to.y + CARD_HEIGHT / 2,
+    targetPosition: Position.Left,
+    borderRadius: 3,
+    offset: 14 + offset,
+  });
   return {
     id,
     source,
     target,
-    type: "smoothstep",
+    type: "partnership",
+    data: { path },
+    sourceHandle: "right",
+    targetHandle: "left",
     selectable: false,
     focusable: false,
     interactionWidth: 0,
-    pathOptions: { borderRadius: 3, offset: 14 + offset },
     style: {
-      stroke: partner ? partnerColor : parentColor,
+      stroke: partnerColor,
+      fill: "none",
       strokeWidth: 1.7,
-      strokeDasharray: partner ? "5 5" : undefined,
+      strokeDasharray: "5 5",
     },
-    ariaLabel: partner ? "Partnership" : "Parentage",
+  };
+}
+
+function layoutNode({ id, members }: Group): ElkNode {
+  const width = members.length * CARD_STRIDE - CARD_GAP;
+  const node = { id, width, height: CARD_HEIGHT };
+  if (members.length === 1) return node;
+
+  const port = (id: string, x: number, side: "NORTH" | "SOUTH") => ({
+    id,
+    x,
+    y: side === "NORTH" ? 0 : CARD_HEIGHT,
+    width: 0,
+    height: 0,
+    layoutOptions: { "elk.port.side": side },
+  });
+  // Let ELK see which card each parentage link enters within the group.
+  return {
+    ...node,
+    layoutOptions: { "elk.portConstraints": "FIXED_POS" },
+    ports: [
+      ...members.map((member, index) =>
+        port(`${member}/in`, index * CARD_STRIDE + CARD_WIDTH / 2, "NORTH"),
+      ),
+      port(`${id}/out`, width / 2, "SOUTH"),
+    ],
   };
 }
 
@@ -111,37 +158,32 @@ export async function layoutGraph(
     list.push(item);
     parentsByChild.set(item.target, list);
   }
-  const coParents = new Map<
-    string,
-    { parents: string[]; children: string[] }
-  >();
+  const coParents = new Set<string>();
   const pairs: Pair[] = partners.map((item) => [item.source, item.target]);
-  for (const [child, links] of parentsByChild) {
+  for (const links of parentsByChild.values()) {
     const people = [...new Set(links.map((item) => item.source))].sort();
     if (people.length < 2) continue;
     const key = people.join("/");
-    const family = coParents.get(key) ?? { parents: people, children: [] };
-    family.children.push(child);
     if (!coParents.has(key)) {
-      coParents.set(key, family);
+      coParents.add(key);
       people.slice(1).forEach((id) => pairs.push([people[0], id]));
     }
   }
   const groups = groupPeople(ids, parents, pairs);
-  const groupId = new Map(
-    groups.flatMap((group) =>
-      group.members.map((id) => [id, group.id] as const),
-    ),
+  const groupByPerson = new Map(
+    groups.flatMap((group) => group.members.map((id) => [id, group] as const)),
   );
   const routes = new Map<
     string,
     { id: string; sources: string[]; targets: string[] }
   >();
   for (const item of parents) {
-    const source = groupId.get(item.source);
-    const target = groupId.get(item.target);
-    if (!source || !target) continue;
-    const key = `${source}/${target}`;
+    const from = groupByPerson.get(item.source);
+    const to = groupByPerson.get(item.target);
+    if (!from || !to) continue;
+    const source = from.members.length > 1 ? `${from.id}/out` : from.id;
+    const target = to.members.length > 1 ? `${item.target}/in` : to.id;
+    const key = `${source}->${target}`;
     routes.set(key, { id: key, sources: [source], targets: [target] });
   }
 
@@ -155,11 +197,7 @@ export async function layoutGraph(
       "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
       "elk.separateConnectedComponents": "false",
     },
-    children: groups.map((group) => ({
-      id: group.id,
-      width: group.members.length * (CARD_WIDTH + CARD_GAP) - CARD_GAP,
-      height: CARD_HEIGHT,
-    })),
+    children: groups.map(layoutNode),
     edges: [...routes.values()],
   };
   const result = await elk.layout(input);
@@ -168,7 +206,7 @@ export async function layoutGraph(
     const location = result.children?.find((item) => item.id === group.id);
     group.members.forEach((id, index) => {
       positions[id] = {
-        x: (location?.x ?? 0) + index * (CARD_WIDTH + CARD_GAP),
+        x: (location?.x ?? 0) + index * CARD_STRIDE,
         y: location?.y ?? 0,
       };
     });
@@ -216,7 +254,13 @@ export async function layoutGraph(
     }
     positions[focus] = { x: 0, y: 0 };
   }
-  const edges: Edge[] = [];
+  const { edges, junctions } = routeParentage(
+    positions,
+    parentsByChild,
+    focus,
+    CARD_WIDTH,
+    CARD_HEIGHT,
+  );
   const unionCounts = new Map<string, number>();
   for (const item of partners) {
     const leftFirst = positions[item.source].x <= positions[item.target].x;
@@ -224,51 +268,7 @@ export async function layoutGraph(
     const target = leftFirst ? item.target : item.source;
     const count = unionCounts.get(source + target) ?? 0;
     unionCounts.set(source + target, count + 1);
-    edges.push({
-      ...edge(item.id, source, target, true, count * 8),
-      sourceHandle: "right",
-      targetHandle: "left",
-    });
+    edges.push(partnershipEdge(item.id, source, target, positions, count * 8));
   }
-  const junctions: Node[] = [];
-  const joined = new Set<string>();
-  const lanes = new Map<number, number>();
-  for (const [key, family] of coParents) {
-    const childPoints = family.children.map((id) => positions[id]);
-    const row = Math.min(...childPoints.map((point) => point.y));
-    const lane = lanes.get(row) ?? 0;
-    lanes.set(row, lane + 1);
-    const y = row - 27 - (lane % 4) * 13;
-    const x =
-      childPoints.reduce((sum, point) => sum + point.x, 0) /
-        childPoints.length +
-      CARD_WIDTH / 2;
-    const id = `junction/${key}`;
-    junctions.push({
-      id,
-      type: "junction",
-      data: {},
-      position: { x: x - 3, y },
-      width: 6,
-      height: 6,
-      selectable: false,
-      focusable: false,
-      draggable: false,
-      domAttributes: { "aria-hidden": true },
-    });
-    family.parents.forEach((parent, index) => {
-      edges.push(edge(`${id}/from/${parent}`, parent, id, false, index * 4));
-    });
-    for (const child of family.children) {
-      joined.add(child);
-      edges.push(edge(`${id}/to/${child}`, id, child));
-    }
-  }
-  for (const [child, links] of parentsByChild) {
-    if (joined.has(child)) continue;
-    links.forEach((item, index) => {
-      edges.push(edge(item.id, item.source, child, false, index * 6));
-    });
-  }
-  return { positions, junctions, edges };
+  return { positions, junctions, edges: bridgeCrossings(edges) };
 }

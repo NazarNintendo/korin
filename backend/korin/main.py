@@ -25,6 +25,7 @@ from .models import (
     RelationshipInput,
     RelativeInput,
     RelativeResult,
+    Sex,
     View,
 )
 from .repository import Repository, get_person, insert_relationship
@@ -114,9 +115,9 @@ async def set_home(person_id: UUID, repo: Repo) -> Home:
 
 @app.get("/api/people")
 async def search(
-    repo: Repo, q: Annotated[str, Query(max_length=400)] = ""
+    repo: Repo, q: Annotated[str, Query(max_length=643)] = "", sex: Sex | None = None
 ) -> list[Person]:
-    return await repo.search(q)
+    return await repo.search(q, sex)
 
 
 @app.post("/api/people", status_code=201)

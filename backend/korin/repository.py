@@ -16,6 +16,7 @@ from .models import (
     Relationship,
     RelativeInput,
     RelativeResult,
+    Sex,
 )
 from .storage import (
     ArchiveError,
@@ -32,7 +33,8 @@ from .storage import (
 T = TypeVar("T")
 EDGE = (
     "RETURN properties(r) AS relationship, type(r) AS type, "
-    "startNode(r).id AS source, endNode(r).id AS target"
+    "startNode(r).id AS source, endNode(r).id AS target, "
+    "startNode(r).sex AS source_sex"
 )
 
 
@@ -106,7 +108,6 @@ async def checked_edge_properties(
             kind=details.kind,
             **params,
         )
-        properties["role"] = details.role
     else:
         dates = flatten_date("start", details.start)
         duplicates = await rows(
@@ -157,7 +158,7 @@ class Repository:
         async with self.driver.session(database=self.database) as session:
             return await session.execute_write(serialized)
 
-    async def search(self, query: str) -> list[Person]:
+    async def search(self, query: str, sex: Sex | None = None) -> list[Person]:
         async def find(tx: AsyncManagedTransaction) -> list[Person]:
             tokens = normalize(query).split()
             records = await rows(
@@ -165,10 +166,12 @@ class Repository:
                 "MATCH (p:Person) "
                 "WHERE p.search_name CONTAINS $first "
                 "AND all(word IN $rest WHERE p.search_name CONTAINS word) "
+                "AND ($sex IS NULL OR p.sex = $sex) "
                 "RETURN properties(p) AS person "
                 "ORDER BY p.search_name, p.id LIMIT 20",
                 first=tokens[0] if tokens else "",
                 rest=tokens[1:],
+                sex=sex,
             )
             return [person_row(record) for record in records]
 
@@ -284,6 +287,10 @@ class Repository:
                 if request.person
                 else await get_person(tx, person_id)
             )
+            if request.action == "father" and person.sex != "male":
+                raise ArchiveError(422, "Select a male person to link as the father.")
+            if request.action == "mother" and person.sex != "female":
+                raise ArchiveError(422, "Select a female person to link as the mother.")
             relationships: list[Relationship] = []
             if request.action == "sibling":
                 parents = await rows(
@@ -306,7 +313,7 @@ class Repository:
             else:
                 source, target = (
                     (person_id, anchor)
-                    if request.action == "parent"
+                    if request.action in ("father", "mother", "parent")
                     else (anchor, person_id)
                 )
                 default = (

@@ -1,8 +1,9 @@
 import type { Graph, Person } from "./domain";
+import { english } from "./locale";
 
 type Kin = { person: Person; labels: string[] };
 
-export function visibleKin(graph: Graph, focus: string): Kin[] {
+export function visibleKin(graph: Graph, focus: string, t = english): Kin[] {
   const parents = new Map<string, Set<string>>();
   const children = new Map<string, Set<string>>();
   for (const relationship of graph.relationships) {
@@ -21,7 +22,7 @@ export function visibleKin(graph: Graph, focus: string): Kin[] {
   }
   for (const child of children.get(focus) ?? []) {
     for (const grandchild of children.get(child) ?? [])
-      add(grandchild, "Grandchild");
+      add(grandchild, t("Grandchild", "Онук або онука"));
   }
   const directParents = parents.get(focus) ?? new Set<string>();
   const siblings = new Set<string>();
@@ -29,19 +30,23 @@ export function visibleKin(graph: Graph, focus: string): Kin[] {
     for (const sibling of children.get(parent) ?? []) {
       if (sibling === focus) continue;
       siblings.add(sibling);
-      add(sibling, "Sibling");
+      add(sibling, t("Sibling", "Брат або сестра"));
       for (const child of children.get(sibling) ?? [])
-        add(child, "Sibling’s child");
+        add(child, t("Sibling’s child", "Дитина брата чи сестри"));
     }
   }
   for (const parent of directParents) {
     for (const grandparent of parents.get(parent) ?? []) {
-      add(grandparent, "Grandparent");
+      add(grandparent, t("Grandparent", "Дідусь або бабуся"));
       for (const relative of children.get(grandparent) ?? []) {
         if (directParents.has(relative)) continue;
-        add(relative, "Parent’s sibling");
+        add(
+          relative,
+          t("Parent’s sibling", "Брат або сестра когось із батьків"),
+        );
         for (const cousin of children.get(relative) ?? []) {
-          if (!siblings.has(cousin)) add(cousin, "Cousin");
+          if (!siblings.has(cousin))
+            add(cousin, t("Cousin", "Двоюрідний брат або сестра"));
         }
       }
     }

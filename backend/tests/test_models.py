@@ -48,11 +48,12 @@ def test_life_status_and_intervals():
     year = {"qualifier": "exact", "start": {"year": 1902}}
     before = {"qualifier": "before", "start": {"year": 1902}}
     with pytest.raises(ValidationError, match="requires deceased"):
-        PersonFields.model_validate({"surname": "Test", "death": year})
+        PersonFields.model_validate({"surname": "Test", "sex": "female", "death": year})
     with pytest.raises(ValidationError, match="earlier than birth"):
         PersonFields.model_validate(
             {
                 "surname": "Test",
+                "sex": "female",
                 "life_status": "deceased",
                 "birth": year,
                 "death": before,
@@ -66,6 +67,7 @@ def test_life_status_and_intervals():
         person = PersonFields.model_validate(
             {
                 "surname": "Test",
+                "sex": "female",
                 "life_status": "deceased",
                 "birth": birth,
                 "death": death,
@@ -75,6 +77,15 @@ def test_life_status_and_intervals():
 
 
 def test_search_normalization_preserves_names_at_source():
-    person = PersonFields(surname="Мар’єнко‑Тест", aliases=["МарʼЄнко"])
+    person = PersonFields(sex="male", surname="Мар’єнко‑Тест", aliases=["МарʼЄнко"])
     assert normalize(person.surname or "") == "мар'єнко-тест"
     assert person.surname == "Мар’єнко‑Тест"
+
+
+def test_sex_is_required_and_binary():
+    with pytest.raises(ValidationError, match="Field required"):
+        PersonFields.model_validate({"surname": "Test"})
+    with pytest.raises(ValidationError, match="male.*female"):
+        PersonFields.model_validate({"surname": "Test", "sex": "unknown"})
+    for sex in ("male", "female"):
+        assert PersonFields.model_validate({"surname": "Test", "sex": sex}).sex == sex

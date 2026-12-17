@@ -12,23 +12,27 @@ import {
   formatDate,
   initials,
   lifeLabel,
+  lifeStatusLabel,
   personName,
   relationshipLabel,
+  relativeActionLabel,
   type Graph,
   type Person,
   type RelativeAction,
 } from "../domain";
 import { visibleKin } from "../kinship";
+import { useLocale } from "../locale";
 import type { EditMode } from "./editor";
+import { sexMarkers } from "./person-markers";
 import { Button } from "./ui/button";
 
 const relativeActions = [
-  ["father", "Add father", UserRound],
-  ["mother", "Add mother", UserRound],
-  ["parent", "Add parent", UserRoundPlus],
-  ["child", "Add child", PersonStanding],
-  ["sibling", "Add sibling", UsersRound],
-  ["partner", "Add partner", Heart],
+  ["father", sexMarkers.male.Icon],
+  ["mother", sexMarkers.female.Icon],
+  ["parent", UserRoundPlus],
+  ["child", PersonStanding],
+  ["sibling", UsersRound],
+  ["partner", Heart],
 ] as const;
 
 export function Inspector({
@@ -56,7 +60,8 @@ export function Inspector({
   onFocus: (id: string) => void;
   onHome: (id: string) => Promise<void>;
 }) {
-  const derived = person && graph ? visibleKin(graph, person.id) : [];
+  const { language, t } = useLocale();
+  const derived = person && graph ? visibleKin(graph, person.id, t) : [];
   function add(action: RelativeAction) {
     if (person) onEdit({ kind: "relative", person, action, neighbors: detail });
   }
@@ -64,86 +69,101 @@ export function Inspector({
     <aside
       id="person-inspector"
       className="inspector"
-      aria-label="Person details"
+      aria-label={t("Person details", "Відомості про особу")}
     >
       {!person ? (
         <div className="inspector-placeholder">
-          Select a person to view their record.
+          {t(
+            "Select a person to view their record.",
+            "Виберіть особу, щоб переглянути її запис.",
+          )}
         </div>
       ) : (
         <>
-          <p className="section-label">Selected person</p>
+          <p className="section-label">
+            {t("Selected person", "Вибрана особа")}
+          </p>
           <div className="identity">
-            <span className="initials">{initials(person)}</span>
+            <span className="initials">{initials(person, t)}</span>
             <div>
-              <h2>{personName(person)}</h2>
-              <p>{lifeLabel(person)}</p>
+              <h2>{personName(person, t)}</h2>
+              <p>{lifeLabel(person, language)}</p>
             </div>
           </div>
-          {(person.birth_surname ||
-            person.aliases.length > 0 ||
-            person.life_status !== "unknown") && (
-            <dl className="identity-details">
-              {person.birth_surname && (
-                <>
-                  <dt>Birth surname</dt>
-                  <dd>{person.birth_surname}</dd>
-                </>
+          <dl className="identity-details">
+            <dt>{t("Sex", "Стать")}</dt>
+            <dd>
+              {t(
+                sexMarkers[person.sex].label,
+                sexMarkers[person.sex].ukrainian,
               )}
-              {person.aliases.length > 0 && (
-                <>
-                  <dt>Also known as</dt>
-                  <dd>{person.aliases.join(", ")}</dd>
-                </>
-              )}
-              {person.life_status !== "unknown" && (
-                <>
-                  <dt>Life status</dt>
-                  <dd>{person.life_status}</dd>
-                </>
-              )}
-            </dl>
-          )}
+            </dd>
+            {person.birth_surname && (
+              <>
+                <dt>{t("Birth surname", "Прізвище при народженні")}</dt>
+                <dd>{person.birth_surname}</dd>
+              </>
+            )}
+            {person.aliases.length > 0 && (
+              <>
+                <dt>{t("Also known as", "Інші імена")}</dt>
+                <dd>{person.aliases.join(", ")}</dd>
+              </>
+            )}
+            {person.life_status !== "unknown" && (
+              <>
+                <dt>{t("Life status", "Статус життя")}</dt>
+                <dd>{lifeStatusLabel(person.life_status, person.sex, t)}</dd>
+              </>
+            )}
+          </dl>
           <div className="inspector-actions">
             <Button
               variant="outline"
               onClick={() => onEdit({ kind: "person", person })}
             >
-              <Pencil /> Edit person
+              <Pencil /> {t("Edit person", "Редагувати особу")}
             </Button>
             {person.id !== focus && (
               <Button variant="ghost" onClick={() => onFocus(person.id)}>
-                <ArrowUpRight /> Focus tree
+                <ArrowUpRight /> {t("Focus tree", "Показати гілку")}
               </Button>
             )}
             {person.id !== home && (
               <Button variant="ghost" onClick={() => void onHome(person.id)}>
-                <Home /> Make home
+                <Home /> {t("Make home", "Зробити початковою")}
               </Button>
             )}
             {person.id === home && (
               <span className="home-note">
-                <Home size={14} /> Home person
+                <Home size={14} /> {t("Home person", "Початкова особа")}
               </span>
             )}
           </div>
           <section className="relationship-section">
-            <h3 className="section-label">Relationships</h3>
+            <h3 className="section-label">
+              {t("Relationships", "Родинні зв’язки")}
+            </h3>
             {loading && !detail && (
               <p className="muted" role="status">
-                Loading relationships…
+                {t("Loading relationships…", "Завантаження зв’язків…")}
               </p>
             )}
             {error && (
               <p className="error-note" role="alert">
                 {error}{" "}
                 <Button variant="outline" size="small" onClick={retry}>
-                  Retry
+                  {t("Retry", "Повторити")}
                 </Button>
               </p>
             )}
             {detail?.relationships.length === 0 && (
-              <p className="muted">No relationships recorded.</p>
+              <p className="muted">
+                {t(
+                  "No relationships recorded.",
+                  "Родинних зв’язків ще не додано.",
+                )}
+              </p>
             )}
             <ul className="relationships">
               {detail?.relationships.map((edge) => {
@@ -153,11 +173,11 @@ export function Inspector({
                     (edge.source === person.id ? edge.target : edge.source),
                 );
                 if (!other) return null;
-                const label = relationshipLabel(edge, person.id);
+                const label = relationshipLabel(edge, person.id, t, other.sex);
                 const unionDate =
                   edge.details.type === "partner" &&
                   edge.details.start.qualifier !== "unknown"
-                    ? ` · ${formatDate(edge.details.start)}`
+                    ? ` · ${formatDate(edge.details.start, language)}`
                     : "";
                 return (
                   <li key={edge.id}>
@@ -172,17 +192,20 @@ export function Inspector({
                         <UserRound />
                       )}
                       <span>
-                        <strong>{personName(other)}</strong>
+                        <strong>{personName(other, t)}</strong>
                         <small>
                           {label}
-                          {unionDate} · {lifeLabel(other)}
+                          {unionDate} · {lifeLabel(other, language)}
                         </small>
                       </span>
                     </button>
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={`Edit ${label.toLowerCase()} link to ${personName(other)}`}
+                      aria-label={t(
+                        `Edit ${label.toLowerCase()} link to ${personName(other, t)}`,
+                        `Редагувати зв’язок з особою «${personName(other, t)}»`,
+                      )}
                       onClick={() =>
                         onEdit({ kind: "relationship", edge, person, other })
                       }
@@ -194,8 +217,11 @@ export function Inspector({
               })}
             </ul>
           </section>
-          <section className="relative-actions" aria-label="Add relatives">
-            {relativeActions.map(([action, text, Icon]) => (
+          <section
+            className="relative-actions"
+            aria-label={t("Add relatives", "Додати родичів")}
+          >
+            {relativeActions.map(([action, Icon]) => (
               <Button
                 key={action}
                 variant="outline"
@@ -203,13 +229,15 @@ export function Inspector({
                 onClick={() => add(action)}
               >
                 <Icon />
-                {text}
+                {relativeActionLabel(action, t)}
               </Button>
             ))}
           </section>
           {derived.length > 0 && (
             <section className="kinship-section">
-              <h3 className="section-label">Kinship in this view</h3>
+              <h3 className="section-label">
+                {t("Kinship in this view", "Спорідненість у цьому вигляді")}
+              </h3>
               <ul className="relationships">
                 {derived.map(({ person: relative, labels }) => (
                   <li key={relative.id}>
@@ -220,7 +248,7 @@ export function Inspector({
                     >
                       <UsersRound />
                       <span>
-                        <strong>{personName(relative)}</strong>
+                        <strong>{personName(relative, t)}</strong>
                         <small>{labels.join(" · ")}</small>
                       </span>
                     </button>

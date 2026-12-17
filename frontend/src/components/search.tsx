@@ -1,35 +1,40 @@
 import { Search, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { api } from "../api";
-import { lifeLabel, personName, type Person } from "../domain";
+import { lifeLabel, personName, type Person, type Sex } from "../domain";
+import { useLocale } from "../locale";
+import { sexMarkers } from "./person-markers";
 import { Button } from "./ui/button";
 
-function usePeople(query: string | null) {
+function usePeople(query: string, sex?: Sex) {
   const [result, setResult] = useState<{
     query: string;
+    sex?: Sex;
     people: Person[];
     error: boolean;
   }>();
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (query === null) return;
     const controller = new AbortController();
     const timeout = setTimeout(() => {
       void api
-        .search(query, controller.signal)
-        .then((people) => setResult({ query, people, error: false }))
+        .search(query, { sex, signal: controller.signal })
+        .then((people) => {
+          if (!controller.signal.aborted)
+            setResult({ query, sex, people, error: false });
+        })
         .catch(() => {
           if (!controller.signal.aborted)
-            setResult({ query, people: [], error: true });
+            setResult({ query, sex, people: [], error: true });
         });
     }, 180);
     return () => {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [query, retry]);
+  }, [query, sex, retry]);
   return {
-    result: result?.query === query ? result : undefined,
+    result: result?.query === query && result.sex === sex ? result : undefined,
     retry: () => {
       setResult(undefined);
       setRetry((number) => number + 1);
@@ -42,38 +47,46 @@ export function SearchResults({
   exclude = [],
   onPick,
   suggestions = false,
+  sex,
 }: {
   query: string;
   exclude?: string[];
   onPick: (person: Person) => void;
   suggestions?: boolean;
+  sex?: Sex;
 }) {
-  const { result, retry } = usePeople(query);
+  const { language, t } = useLocale();
+  const { result, retry } = usePeople(query, sex);
   if (!result)
     return suggestions ? null : (
       <p className="search-message" role="status">
-        Searching…
+        {t("Searching…", "Пошук…")}
       </p>
     );
   if (result.error)
     return (
       <div className="search-message" role="alert">
-        Search is unavailable.{" "}
+        {t("Search is unavailable.", "Пошук недоступний.")}{" "}
         <Button variant="outline" size="small" onClick={retry}>
-          Retry
+          {t("Retry", "Повторити")}
         </Button>
       </div>
     );
   const people = result.people.filter((person) => !exclude.includes(person.id));
   if (!people.length)
     return suggestions ? null : (
-      <p className="search-message">No matching people.</p>
+      <p className="search-message">
+        {t("No matching people.", "Осіб не знайдено.")}
+      </p>
     );
   return (
     <div className={suggestions ? "matches suggestions" : "matches"}>
       {suggestions && (
         <p className="search-message">
-          Possible matches. Select one to link the existing record.
+          {t(
+            "Possible matches. Select one to link the existing record.",
+            "Можливі збіги. Виберіть запис, щоб додати його до дерева.",
+          )}
         </p>
       )}
       <ul>
@@ -84,8 +97,14 @@ export function SearchResults({
               className="search-result"
               onClick={() => onPick(person)}
             >
-              <strong>{personName(person)}</strong>
-              <span>{lifeLabel(person)}</span>
+              <strong>{personName(person, t)}</strong>
+              <span>
+                {t(
+                  sexMarkers[person.sex].label,
+                  sexMarkers[person.sex].ukrainian,
+                )}{" "}
+                · {lifeLabel(person, language)}
+              </span>
             </button>
           </li>
         ))}
@@ -99,12 +118,15 @@ export function PersonPicker({
   exclude,
   value,
   onPick,
+  sex,
 }: {
   label: string;
   exclude?: string[];
   value?: Person;
   onPick: (value?: Person) => void;
+  sex?: Sex;
 }) {
+  const { language, t } = useLocale();
   const id = useId();
   const [query, setQuery] = useState("");
   if (value)
@@ -112,13 +134,19 @@ export function PersonPicker({
       <div className="picker-selected">
         <div>
           <span>{label}</span>
-          <strong>{personName(value)}</strong>
-          <small>{lifeLabel(value)}</small>
+          <strong>{personName(value, t)}</strong>
+          <small>
+            {t(sexMarkers[value.sex].label, sexMarkers[value.sex].ukrainian)} ·{" "}
+            {lifeLabel(value, language)}
+          </small>
         </div>
         <Button
           variant="ghost"
           size="icon"
-          aria-label={`Clear ${label.toLowerCase()}`}
+          aria-label={t(
+            `Clear ${label.toLowerCase()}`,
+            "Скасувати вибір особи",
+          )}
           onClick={() => {
             setQuery("");
             onPick();
@@ -135,12 +163,17 @@ export function PersonPicker({
         <input
           id={id}
           value={query}
-          placeholder="Search names"
+          placeholder={t("Search names", "Шукати за іменем")}
           autoComplete="off"
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
-      <SearchResults query={query.trim()} exclude={exclude} onPick={onPick} />
+      <SearchResults
+        query={query.trim()}
+        exclude={exclude}
+        onPick={onPick}
+        sex={sex}
+      />
     </div>
   );
 }
@@ -150,6 +183,7 @@ export function ArchiveSearch({
 }: {
   onPick: (person: Person) => void;
 }) {
+  const { t } = useLocale();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   return (
@@ -166,8 +200,8 @@ export function ArchiveSearch({
         <Search size={19} />
         <input
           type="search"
-          aria-label="Search people"
-          placeholder="Search people"
+          aria-label={t("Search people", "Пошук людей")}
+          placeholder={t("Search people", "Пошук людей")}
           value={query}
           autoComplete="off"
           onFocus={() => setOpen(true)}

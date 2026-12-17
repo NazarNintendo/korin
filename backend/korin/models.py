@@ -75,9 +75,11 @@ def check_order(start: DateValue, end: DateValue, message: str) -> None:
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)
 ]
+Sex = Literal["male", "female"]
 
 
 class PersonFields(Model):
+    sex: Sex
     given_name: Name | None = None
     patronymic: Name | None = None
     surname: Name | None = None
@@ -148,7 +150,7 @@ class SharedParent(Model):
 
 
 class RelativeInput(Model):
-    action: Literal["parent", "child", "sibling", "partner"]
+    action: Literal["father", "mother", "parent", "child", "sibling", "partner"]
     person: PersonFields | None = None
     existing_id: UUID | None = None
     details: Details | None = None
@@ -168,7 +170,13 @@ class RelativeInput(Model):
         if self.second_parent and self.action != "child":
             raise ValueError("A second parent applies to a child.")
         if self.details:
-            expected = {"parent": "parent", "child": "parent", "partner": "partner"}
+            expected = {
+                "father": "parent",
+                "mother": "parent",
+                "parent": "parent",
+                "child": "parent",
+                "partner": "partner",
+            }
             if expected.get(self.action) != self.details.type:
                 raise ValueError(
                     "Relationship details do not match the selected action."

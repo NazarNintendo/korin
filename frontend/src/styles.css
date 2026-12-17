@@ -112,6 +112,23 @@ button svg {
 .topbar-tools {
   gap: 14px;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.language-picker select {
+  min-height: 38px;
+  padding: 6px 8px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  border-radius: 6px;
+}
 
 .button {
   display: inline-flex;
@@ -331,6 +348,7 @@ button svg {
   min-height: 440px;
   position: relative;
   isolation: isolate;
+  overflow: hidden;
 }
 .canvas > .react-flow {
   position: absolute;
@@ -338,6 +356,10 @@ button svg {
 }
 .canvas:not(:has(.react-flow)) {
   background-image: radial-gradient(#ddd4c0 0.7px, transparent 0.7px);
+  background-size: 19px 19px;
+}
+.tree-export {
+  background-image: radial-gradient(#d6cdb8 0.7px, transparent 0.7px);
   background-size: 19px 19px;
 }
 .canvas-legend {
@@ -436,6 +458,14 @@ button svg {
   background: var(--green);
   border-color: #385344;
 }
+.person-card[data-life="deceased"] {
+  background: #f0eee8;
+  border-color: #a49e91;
+}
+.person-card[data-life="deceased"][data-focus="true"] {
+  background: #454d47;
+  border-color: #595f59;
+}
 .person-card[data-selected="true"] {
   outline: 2px solid #a37b42;
   outline-offset: 3px;
@@ -492,6 +522,48 @@ button svg {
 .person-card[data-focus="true"] .initials {
   background: #ebdfb6;
   border-color: #ebdfb6;
+}
+.person-card[data-life="deceased"] .initials {
+  color: #464b43;
+  background: #deddd4;
+  border-color: #c5c4ba;
+}
+.card-identity {
+  flex: 0 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.card-markers {
+  display: flex;
+  gap: 4px;
+}
+.card-marker {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+}
+.card-marker svg {
+  width: 13px;
+  height: 13px;
+}
+.card-marker[data-marker="male"] {
+  color: #265a76;
+  background: #deebf1;
+}
+.card-marker[data-marker="female"] {
+  color: #853b64;
+  background: #f1e1e9;
+}
+.card-marker[data-marker="living"] {
+  color: #36634c;
+  background: #e3ebdc;
+}
+.card-marker[data-marker="deceased"] {
+  color: #54564e;
+  background: #e4e2db;
 }
 .card-home {
   position: absolute;
@@ -683,6 +755,8 @@ button svg {
 .relative-actions .button {
   justify-content: flex-start;
   padding-inline: 10px;
+  white-space: normal;
+  text-align: left;
 }
 .kinship-section {
   margin-top: 24px;
@@ -736,21 +810,20 @@ button svg {
 }
 .editor-form {
   min-height: 0;
-  display: flex;
-  flex-direction: column;
+  overflow-y: auto;
+  margin: -4px -5px 0;
 }
 .editor-fields {
   border: 0;
   min-width: 0;
-  min-height: 0;
   padding: 4px 5px 10px;
-  margin: -4px -5px 0;
-  overflow: auto;
+  margin: 0;
   display: grid;
   gap: 12px;
 }
 .dialog-actions {
   display: flex;
+  flex-shrink: 0;
   justify-content: flex-end;
   gap: 8px;
   border-top: 1px solid var(--line);
@@ -788,13 +861,79 @@ button svg {
 .field textarea {
   resize: vertical;
 }
+.field .parent-role-value {
+  background: var(--paper);
+  text-transform: capitalize;
+}
+.person-toggle {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.person-toggle legend {
+  padding: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.person-toggle-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--outline);
+  border-radius: 5px;
+  background: #fffdf8;
+}
+.person-toggle-option {
+  position: relative;
+  min-width: 0;
+}
+.person-toggle-option + .person-toggle-option {
+  border-left: 1px solid var(--outline);
+}
+.person-toggle-option input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+}
+.person-toggle-option > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 4px;
+  border-radius: 4px;
+  font-size: 14px;
+}
+.person-toggle-option svg {
+  flex-shrink: 0;
+}
+.person-toggle-option input:enabled + span {
+  cursor: pointer;
+}
+.person-toggle-option input:checked + span {
+  color: #fff9e7;
+  background: var(--green);
+}
+.person-toggle-option input:disabled:not(:checked) + span {
+  color: var(--muted);
+  background: var(--paper);
+}
+.person-toggle-option input:focus-visible + span {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
 .date-field {
   display: grid;
   gap: 7px;
 }
 .point-fields {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) minmax(
+      0,
+      1.25fr
+    );
   align-items: end;
   gap: 7px;
   padding: 7px;
@@ -985,6 +1124,41 @@ button svg {
     font-size: 24px;
   }
 }
+@media (max-width: 520px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    min-height: 0;
+  }
+  .topbar-tools {
+    display: contents;
+  }
+  .language-picker {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .archive-search {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+  .tree-section {
+    min-height: min(630px, calc(100dvh - 104px));
+  }
+}
+@media (max-width: 420px) {
+  .point-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .point-fields > :first-child {
+    grid-column: 1 / -1;
+  }
+  :lang(uk) .person-toggle-option > span {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 13px;
+  }
+}
 @media (max-width: 380px) {
   .search-input svg {
     display: none;
@@ -992,8 +1166,20 @@ button svg {
   .dialog-content {
     padding: 15px;
   }
-  .point-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .person-toggle-option > span {
+    gap: 3px;
+    padding-inline: 3px;
+    font-size: 13px;
+  }
+  .person-toggle-option svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+@media (max-width: 360px) {
+  .person-toggle-option > span {
+    flex-direction: column;
+    gap: 1px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

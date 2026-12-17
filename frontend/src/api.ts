@@ -5,30 +5,22 @@ import type {
   PersonFields,
   Relationship,
   RelativeInput,
+  Sex,
   View,
 } from "./domain";
+import { ApiError } from "./api-errors";
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...options,
     headers: options.body ? { "Content-Type": "application/json" } : undefined,
+  }).catch((reason: unknown) => {
+    if (options.signal?.aborted) throw reason;
+    throw new ApiError();
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    const issues = error?.issues?.map(
-      (issue: { field: string; message: string }) =>
-        [
-          issue.field.replaceAll("_", " ").replaceAll(".", " · "),
-          issue.message.replace(/^Value error, /, ""),
-        ]
-          .filter(Boolean)
-          .join(" — "),
-    );
-    throw new Error(
-      issues?.join("\n") ||
-        error?.message ||
-        "The archive could not be reached. Try again.",
-    );
+    throw new ApiError(error?.message, error?.issues);
   }
   return response.status === 204 ? (undefined as T) : await response.json();
 }
@@ -42,10 +34,14 @@ export const api = {
   createHome: (person: PersonFields) => write<Person>("/home", "POST", person),
   setHome: (id: string) =>
     request<{ id: string }>(`/home/${id}`, { method: "PUT" }),
-  search: (text: string, signal?: AbortSignal) =>
-    request<Person[]>(`/people?${new URLSearchParams({ q: text })}`, {
-      signal,
-    }),
+  search: (
+    text: string,
+    { sex, signal }: { sex?: Sex; signal?: AbortSignal } = {},
+  ) => {
+    const params = new URLSearchParams({ q: text });
+    if (sex) params.set("sex", sex);
+    return request<Person[]>(`/people?${params}`, { signal });
+  },
   editPerson: (id: string, person: PersonFields) =>
     write<Person>(`/people/${id}`, "PUT", person),
   relationships: (id: string, signal?: AbortSignal) =>

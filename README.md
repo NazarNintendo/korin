@@ -33,15 +33,17 @@ Korin assumes a single trusted user with access to the machine. Keep the fronten
 
 ## Build your tree
 
-1. Choose **Add yourself**. Provide the names and dates you know. The first record becomes the home person.
+1. Choose **Add yourself**. Select **Male** or **Female** and provide the names and dates you know. The first record becomes the home person.
 2. Select a card to inspect its record and open the relative actions. Choose **Add child** and optionally select an existing second parent. With **Add father**, **Add mother** or **Add parent**, a surname and an approximate birth year are enough to start an old branch.
 3. Choose **Link existing** to reuse a record. The create form also suggests possible matches by name. Search across names, birth surnames and aliases to find people anywhere in the archive, including disconnected records.
-4. Switch between **Ancestors**, **Descendants** and **Extended family**. Zoom or fit the canvas, add generations, or expand and collapse from a card. **Focus tree** centers the view on the selected person. **Home** returns to your saved starting point.
+4. Switch between **Ancestors**, **Descendants** and **Extended family**. Zoom or fit the canvas, add generations, or expand and collapse from a card. **Download PNG** exports the whole tree for the current view and branch settings at high resolution, including cards outside the canvas. **Focus tree** centers the view on the selected person. **Home** returns to your saved starting point.
 5. Use **Edit person** for names and dates. Open the pencil next to a relationship to correct its details or unlink it. Both people remain in the archive after unlinking.
+
+Choose **English** or **Українська** from the language picker in the header. Korin saves the choice in the browser.
 
 ## How records are stored
 
-Neo4j Community Edition stores the archive, including home focus, as the authoritative database. Each person has one application UUID. Parentage points from parent to child and carries independent kind and role fields. Partnerships are stored once in canonical direction. For a repeat union between the same people, record a distinct start date. Parents can share children independently of any partnership. A sibling action links the selected shared parents, and siblings remain discoverable through those links.
+Neo4j Community Edition stores the archive, including home focus, as the authoritative database. Each person has one application UUID and a required sex. The migration sets existing records without a sex to **Male**. Correct these records with **Edit person**. Parentage points from parent to child, and the parent’s sex determines the role label. The parentage kind is recorded on the link. Partnerships are stored once in canonical direction. For a repeat union between the same people, record a distinct start date. Parents can share children independently of any partnership. A sibling action links the selected shared parents, and siblings remain discoverable through those links.
 
 The canvas starts at two graph steps and can expand to eight steps or 180 people, with individual branch expansion. Ancestors and Descendants traverse only parentage. Extended family traverses direct parentage and partnerships. A person reached through several paths keeps one card and its connections. Co-parent junctions are computed by the frontend from the visible child links.
 

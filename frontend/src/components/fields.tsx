@@ -1,11 +1,34 @@
-import { useId, type ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
+import { useId, useRef, type ReactNode } from "react";
 import {
-  type DateValue,
-  type Details,
+  lifeStatusLabel,
+  parentRole,
+  parentRoleLabel,
+  type ParentDetails,
+  type PartnerDetails,
   type PersonFields,
-  type Point,
-  unknownDate,
+  type Sex,
 } from "../domain";
+import {
+  blankCompletePoint,
+  isBlankRecordedDate,
+  type DateDraft,
+  type PointDraft,
+} from "../form-dates";
+import { useLocale } from "../locale";
+import { lifeMarkers, sexMarkers } from "./person-markers";
+
+export type PersonDraft = Omit<PersonFields, "birth" | "death" | "sex"> & {
+  sex?: Sex;
+  birth: DateDraft;
+  death: DateDraft;
+};
+export type DetailsDraft =
+  | ParentDetails
+  | (Omit<PartnerDetails, "start" | "end"> & {
+      start: DateDraft;
+      end: DateDraft;
+    });
 
 export function Field({
   label,
@@ -24,81 +47,110 @@ export function Field({
   );
 }
 
+const dateParts = [
+  {
+    part: "day",
+    label: "Day",
+    ukrainian: "День",
+    placeholder: "DD",
+    localPlaceholder: "ДД",
+    max: 31,
+  },
+  {
+    part: "month",
+    label: "Month",
+    ukrainian: "Місяць",
+    placeholder: "MM",
+    localPlaceholder: "ММ",
+    max: 12,
+  },
+  {
+    part: "year",
+    label: "Year",
+    ukrainian: "Рік",
+    placeholder: "Year",
+    localPlaceholder: "Рік",
+    max: 9999,
+  },
+] as const;
+
 function DatePointFields({
   title,
+  precisionLabel,
   value,
   update,
+  required,
 }: {
   title: string;
-  value: Point;
-  update: (point: Point) => void;
+  precisionLabel: string;
+  value: PointDraft;
+  update: (point: PointDraft) => void;
+  required: boolean;
 }) {
+  const { t } = useLocale();
+  const inputs = useRef<
+    Partial<Record<keyof PointDraft, HTMLInputElement | null>>
+  >({});
   const precision =
     value.day != null ? "day" : value.month != null ? "month" : "year";
   return (
     <div className="point-fields">
-      <Field label={`${title} precision`}>
+      <Field label={precisionLabel}>
         <select
+          aria-label={t(`${title} precision`, `${title} · точність`)}
           value={precision}
           onChange={(event) => {
             const next = event.target.value;
             update({
               year: value.year,
-              month: next === "year" ? null : (value.month ?? 0),
-              day: next === "day" ? (value.day ?? 0) : null,
+              month: next === "year" ? undefined : (value.month ?? ""),
+              day: next === "day" ? (value.day ?? "") : undefined,
             });
           }}
         >
-          <option value="year">Year only</option>
-          <option value="month">Month and year</option>
-          <option value="day">Complete date</option>
+          <option value="year">{t("Year only", "Лише рік")}</option>
+          <option value="month">{t("Month and year", "Місяць і рік")}</option>
+          <option value="day">{t("Complete date", "Повна дата")}</option>
         </select>
       </Field>
-      <Field label={`${title} year`}>
-        <input
-          type="number"
-          inputMode="numeric"
-          required
-          min={1}
-          max={9999}
-          placeholder="Year"
-          value={value.year || ""}
-          onChange={(event) =>
-            update({ ...value, year: Number(event.target.value) })
-          }
-        />
-      </Field>
-      {value.month != null && (
-        <Field label={`${title} month`}>
-          <input
-            type="number"
-            inputMode="numeric"
-            required
-            min={1}
-            max={12}
-            placeholder="MM"
-            value={value.month || ""}
-            onChange={(event) =>
-              update({ ...value, month: Number(event.target.value) })
-            }
-          />
-        </Field>
-      )}
-      {value.day != null && (
-        <Field label={`${title} day`}>
-          <input
-            type="number"
-            inputMode="numeric"
-            required
-            min={1}
-            max={31}
-            placeholder="DD"
-            value={value.day || ""}
-            onChange={(event) =>
-              update({ ...value, day: Number(event.target.value) })
-            }
-          />
-        </Field>
+      {dateParts.map(
+        (
+          { part, label, ukrainian, placeholder, localPlaceholder, max },
+          index,
+        ) =>
+          value[part] !== undefined && (
+            <Field key={part} label={t(label, ukrainian)}>
+              <input
+                aria-label={t(
+                  `${title} ${part}`,
+                  `${title} · ${ukrainian.toLowerCase()}`,
+                )}
+                ref={(input) => {
+                  inputs.current[part] = input;
+                }}
+                type="number"
+                inputMode="numeric"
+                required={required}
+                min={1}
+                max={max}
+                placeholder={t(placeholder, localPlaceholder)}
+                value={value[part]}
+                onChange={({ currentTarget: input, nativeEvent }) => {
+                  update({ ...value, [part]: input.value });
+                  const next = dateParts[index + 1];
+                  if (
+                    next &&
+                    /^[0-9]{2}$/.test(input.value) &&
+                    input.validity.valid &&
+                    nativeEvent instanceof InputEvent &&
+                    nativeEvent.inputType.startsWith("insert")
+                  ) {
+                    inputs.current[next.part]?.focus();
+                  }
+                }}
+              />
+            </Field>
+          ),
       )}
     </div>
   );
@@ -108,12 +160,16 @@ export function DateField({
   label,
   value,
   update,
+  allowBlank = false,
 }: {
   label: string;
-  value: DateValue;
-  update: (date: DateValue) => void;
+  value: DateDraft;
+  update: (date: DateDraft) => void;
+  allowBlank?: boolean;
 }) {
+  const { t } = useLocale();
   const id = useId();
+  const blankPoint = allowBlank ? blankCompletePoint : { year: "" };
   return (
     <div className="date-field">
       <label className="field" htmlFor={id}>
@@ -122,36 +178,51 @@ export function DateField({
           id={id}
           value={value.qualifier}
           onChange={(event) => {
-            const qualifier = event.target.value as DateValue["qualifier"];
-            if (qualifier === "unknown") update(unknownDate);
+            const qualifier = event.target.value as DateDraft["qualifier"];
+            if (qualifier === "unknown") update({ qualifier });
             else
               update({
                 qualifier,
-                start: value.start ?? { year: 0 },
-                end: qualifier === "range" ? (value.end ?? { year: 0 }) : null,
+                start: value.start ?? blankPoint,
+                end:
+                  qualifier === "range" ? (value.end ?? blankPoint) : undefined,
               });
           }}
         >
-          <option value="unknown">Unknown</option>
-          <option value="exact">Recorded date</option>
-          <option value="circa">Approximate · circa</option>
-          <option value="before">Before</option>
-          <option value="after">After</option>
-          <option value="range">Range</option>
+          <option value="unknown">{t("Unknown", "Невідомо")}</option>
+          <option value="exact">{t("Recorded date", "Записана дата")}</option>
+          <option value="circa">
+            {t("Approximate · circa", "Приблизна дата")}
+          </option>
+          <option value="before">{t("Before", "До")}</option>
+          <option value="after">{t("After", "Після")}</option>
+          <option value="range">{t("Range", "Проміжок")}</option>
         </select>
       </label>
       {value.qualifier !== "unknown" && value.start && (
         <DatePointFields
-          title={value.qualifier === "range" ? `${label} from` : label}
+          title={
+            value.qualifier === "range"
+              ? t(`${label} from`, `${label} · від`)
+              : label
+          }
+          precisionLabel={
+            value.qualifier === "range"
+              ? t("From · precision", "Від · точність")
+              : t("Precision", "Точність")
+          }
           value={value.start}
           update={(start) => update({ ...value, start })}
+          required={!allowBlank || !isBlankRecordedDate(value)}
         />
       )}
       {value.qualifier === "range" && value.end && (
         <DatePointFields
-          title={`${label} to`}
+          title={t(`${label} to`, `${label} · до`)}
+          precisionLabel={t("To · precision", "До · точність")}
           value={value.end}
           update={(end) => update({ ...value, end })}
+          required
         />
       )}
     </div>
@@ -159,28 +230,74 @@ export function DateField({
 }
 
 const nameFields = [
-  ["given_name", "Given name"],
-  ["patronymic", "Patronymic"],
-  ["surname", "Surname"],
-  ["birth_surname", "Birth surname"],
+  ["given_name", "Given name", "Ім’я"],
+  ["patronymic", "Patronymic", "По батькові"],
+  ["surname", "Surname", "Прізвище"],
+  ["birth_surname", "Birth surname", "Прізвище при народженні"],
 ] as const;
+
+function PersonToggle<Value extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  required,
+  disabled,
+}: {
+  label: string;
+  value: Value | undefined;
+  options: { value: Value; label: string; Icon: LucideIcon }[];
+  onChange: (value: Value) => void;
+  required?: boolean;
+  disabled?: boolean;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="person-toggle" disabled={disabled}>
+      <legend>{label}</legend>
+      <div className="person-toggle-options">
+        {options.map(({ value: option, label, Icon }) => (
+          <label key={option} className="person-toggle-option">
+            <input
+              type="radio"
+              name={name}
+              value={option}
+              checked={value === option}
+              required={required}
+              onChange={() => onChange(option)}
+            />
+            <span>
+              <Icon size={16} aria-hidden="true" />
+              {label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export function PersonForm({
   value,
   aliasesText,
   update,
   updateAliases,
+  creating,
+  sexLocked,
 }: {
-  value: PersonFields;
+  value: PersonDraft;
   aliasesText: string;
-  update: (person: PersonFields) => void;
+  update: (person: PersonDraft) => void;
   updateAliases: (aliases: string) => void;
+  creating: boolean;
+  sexLocked: boolean;
 }) {
+  const { t } = useLocale();
   return (
     <>
       <div className="form-columns">
-        {nameFields.map(([key, label]) => (
-          <Field key={key} label={label}>
+        {nameFields.map(([key, en, uk]) => (
+          <Field key={key} label={t(en, uk)}>
             <input
               autoComplete="off"
               maxLength={160}
@@ -192,39 +309,60 @@ export function PersonForm({
           </Field>
         ))}
       </div>
-      <Field label="Alternative names, one per line">
+      <Field
+        label={t(
+          "Alternative names, one per line",
+          "Інші імена, по одному в рядку",
+        )}
+      >
         <textarea
           rows={2}
           value={aliasesText}
           onChange={(event) => updateAliases(event.target.value)}
         />
       </Field>
-      <Field label="Life status">
-        <select
-          value={value.life_status}
-          onChange={(event) =>
-            update({
-              ...value,
-              life_status: event.target.value as PersonFields["life_status"],
-            })
+      <div className="form-columns">
+        <PersonToggle
+          label={t("Sex", "Стать")}
+          value={value.sex}
+          options={Object.values(sexMarkers).map((option) => ({
+            ...option,
+            label: t(option.label, option.ukrainian),
+          }))}
+          onChange={(sex) => update({ ...value, sex })}
+          required
+          disabled={sexLocked}
+        />
+        <PersonToggle
+          label={
+            value.life_status === "unknown"
+              ? t("Life status · Unknown", "Статус життя · невідомо")
+              : t("Life status", "Статус життя")
           }
-        >
-          <option value="unknown">Unknown</option>
-          <option value="living">Living</option>
-          <option value="deceased">Deceased</option>
-        </select>
-      </Field>
+          value={
+            value.life_status === "unknown" ? undefined : value.life_status
+          }
+          options={Object.values(lifeMarkers).map((option) => ({
+            ...option,
+            label: lifeStatusLabel(option.value, value.sex, t),
+          }))}
+          onChange={(life_status) => update({ ...value, life_status })}
+        />
+      </div>
       <DateField
-        label="Birth date"
+        label={t("Birth date", "Дата народження")}
         value={value.birth}
         update={(birth) => update({ ...value, birth })}
+        allowBlank={creating}
       />
       {(value.life_status === "deceased" ||
-        value.death.qualifier !== "unknown") && (
+        (value.death.qualifier !== "unknown" &&
+          (!creating || !isBlankRecordedDate(value.death)))) && (
         <DateField
-          label="Death date"
+          label={t("Death date", "Дата смерті")}
           value={value.death}
           update={(death) => update({ ...value, death })}
+          allowBlank={creating}
         />
       )}
     </>
@@ -234,14 +372,17 @@ export function PersonForm({
 export function RelationshipFields({
   value,
   update,
+  parentSex,
 }: {
-  value: Details;
-  update: (details: Details) => void;
+  value: DetailsDraft;
+  update: (details: DetailsDraft) => void;
+  parentSex?: Sex;
 }) {
+  const { language, t } = useLocale();
   if (value.type === "parent") {
     return (
       <div className="form-columns">
-        <Field label="Parentage kind">
+        <Field label={t("Parentage kind", "Тип батьківства")}>
           <select
             value={value.kind}
             onChange={(event) =>
@@ -251,50 +392,51 @@ export function RelationshipFields({
               })
             }
           >
-            <option value="unspecified">Unspecified</option>
-            <option value="biological">Biological</option>
-            <option value="adoptive">Adoptive</option>
+            <option value="unspecified">
+              {t("Unspecified", "Не вказано")}
+            </option>
+            <option value="biological">{t("Biological", "Біологічне")}</option>
+            <option value="adoptive">{t("Adoptive", "Усиновлення")}</option>
           </select>
         </Field>
-        <Field label="Parent role">
-          <select
-            value={value.role}
-            onChange={(event) =>
-              update({
-                ...value,
-                role: event.target.value as typeof value.role,
-              })
+        <Field label={t("Parent role", "Роль у родині")}>
+          <input
+            className="parent-role-value"
+            readOnly
+            value={
+              parentSex
+                ? language === "en"
+                  ? parentRole(parentSex)
+                  : parentRoleLabel(parentRole(parentSex), t)
+                : ""
             }
-          >
-            <option value="unspecified">Unspecified</option>
-            <option value="father">Father</option>
-            <option value="mother">Mother</option>
-          </select>
+            placeholder={t("Select a parent", "Виберіть когось із батьків")}
+          />
         </Field>
       </div>
     );
   }
   return (
     <>
-      <Field label="Union kind">
+      <Field label={t("Union kind", "Тип союзу")}>
         <select
           value={value.kind}
           onChange={(event) =>
             update({ ...value, kind: event.target.value as typeof value.kind })
           }
         >
-          <option value="unspecified">Unspecified</option>
-          <option value="marriage">Marriage</option>
-          <option value="partnership">Partnership</option>
+          <option value="unspecified">{t("Unspecified", "Не вказано")}</option>
+          <option value="marriage">{t("Marriage", "Шлюб")}</option>
+          <option value="partnership">{t("Partnership", "Партнерство")}</option>
         </select>
       </Field>
       <DateField
-        label="Start date"
+        label={t("Start date", "Дата початку")}
         value={value.start}
         update={(start) => update({ ...value, start })}
       />
       <DateField
-        label="End date"
+        label={t("End date", "Дата завершення")}
         value={value.end}
         update={(end) => update({ ...value, end })}
       />

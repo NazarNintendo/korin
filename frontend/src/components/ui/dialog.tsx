@@ -1,6 +1,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
+import { useLocale } from "../../locale";
 import { Button } from "./button";
 
 export function Dialog({
@@ -16,6 +17,7 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { t } = useLocale();
   return (
     <DialogPrimitive.Root
       open
@@ -35,7 +37,7 @@ export function Dialog({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Close dialog"
+                aria-label={t("Close dialog", "Закрити вікно")}
                 disabled={busy}
               >
                 <X />

@@ -1,18 +1,21 @@
 import { Home, Minus, Plus, TreeDeciduous } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { errorText } from "./api-errors";
 import { Editor, type EditMode } from "./components/editor";
 import { Inspector } from "./components/inspector";
 import { ArchiveSearch } from "./components/search";
 import { Tree } from "./components/tree";
 import { Button } from "./components/ui/button";
 import { personName, type Person, type View } from "./domain";
+import { generationLabel, useLocale } from "./locale";
 
 function useResource<T>(
   identity: string,
   load: () => Promise<T>,
   revision = 0,
 ) {
+  const { t } = useLocale();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{
     identity: string;
@@ -20,7 +23,7 @@ function useResource<T>(
     attempt: number;
     revision: number;
     value?: T;
-    error?: string;
+    failure?: { reason: unknown };
   }>();
   useEffect(() => {
     if (!identity) return;
@@ -37,10 +40,7 @@ function useResource<T>(
             attempt,
             revision,
             value: previous?.identity === identity ? previous.value : undefined,
-            error:
-              reason instanceof Error
-                ? reason.message
-                : "The archive could not be reached.",
+            failure: { reason },
           }));
       });
     return () => {
@@ -55,20 +55,31 @@ function useResource<T>(
     result.revision === revision;
   return {
     value: same ? result.value : undefined,
-    error: settled ? result.error : undefined,
+    error:
+      settled && result.failure
+        ? errorText(
+            result.failure.reason,
+            t,
+            t(
+              "The archive could not be reached.",
+              "Не вдалося підключитися до архіву.",
+            ),
+          )
+        : undefined,
     loading: Boolean(identity) && !settled,
     retry: () => setAttempt((number) => number + 1),
   };
 }
 
 const views = [
-  ["ancestors", "Ancestors"],
-  ["descendants", "Descendants"],
-  ["extended", "Extended family"],
+  ["ancestors", "Ancestors", "Предки"],
+  ["descendants", "Descendants", "Нащадки"],
+  ["extended", "Extended family", "Уся родина"],
 ] as const;
 const DEFAULT_DEPTH = 2;
 
 export function App() {
+  const { language, t, setLanguage } = useLocale();
   const bootstrap = useResource("home", api.home);
   const [homeOverride, setHomeOverride] = useState("");
   const [activeFocus, setFocus] = useState("");
@@ -81,7 +92,7 @@ export function App() {
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<EditMode>();
   const [locate, setLocate] = useState<string>();
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<[string, string]>();
   const [homeError, setHomeError] = useState("");
   const home = homeOverride || bootstrap.value?.id || "";
   const focus = activeFocus || home;
@@ -109,7 +120,7 @@ export function App() {
 
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => setNotice(""), 4400);
+    const timer = setTimeout(() => setNotice(undefined), 4400);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -157,10 +168,17 @@ export function App() {
     try {
       await api.setHome(id);
       setHomeOverride(id);
-      setNotice("Home person updated.");
+      setNotice(["Home person updated.", "Початкову особу змінено."]);
     } catch (reason) {
       setHomeError(
-        reason instanceof Error ? reason.message : "Home could not be updated.",
+        errorText(
+          reason,
+          t,
+          t(
+            "Home could not be updated.",
+            "Не вдалося змінити початкову особу.",
+          ),
+        ),
       );
     }
   }
@@ -180,12 +198,15 @@ export function App() {
       setExpanded((ids) => [...new Set([...ids, editor.person.id])]);
       setSelected(person.id);
       setLocate(person.id);
-      setNotice(`${personName(person)} linked to the tree.`);
+      setNotice([
+        `${personName(person, t)} linked to the tree.`,
+        `Запис «${personName(person, t)}» додано до дерева.`,
+      ]);
     } else {
       setNotice(
         editor?.kind === "home"
-          ? "Your family tree is ready."
-          : "Changes saved.",
+          ? ["Your family tree is ready.", "Ваше родинне дерево готове."]
+          : ["Changes saved.", "Зміни збережено."],
       );
     }
     setRevision((value) => value + 1);
@@ -202,15 +223,33 @@ export function App() {
           <span className="brand-word" lang="uk">
             корінь
           </span>
-          <span className="brand-subtitle">Family archive</span>
+          <span className="brand-subtitle">
+            {t("Family archive", "Родинний архів")}
+          </span>
         </div>
         <div className="topbar-tools">
           {home && (
             <Button variant="outline" onClick={() => changeFocus(home)}>
-              <Home /> Home
+              <Home /> {t("Home", "Додому")}
             </Button>
           )}
           <ArchiveSearch onPick={(person) => changeFocus(person.id)} />
+          <label className="language-picker">
+            <span className="sr-only">{t("Language", "Мова")}</span>
+            <select
+              value={language}
+              onChange={(event) =>
+                setLanguage(event.target.value === "uk" ? "uk" : "en")
+              }
+            >
+              <option value="en" lang="en">
+                English
+              </option>
+              <option value="uk" lang="uk">
+                Українська
+              </option>
+            </select>
+          </label>
         </div>
       </header>
       {homeError && (
@@ -219,12 +258,19 @@ export function App() {
         </p>
       )}
       <main className={`workspace${home ? " workspace-active" : ""}`}>
-        <section className="tree-section" aria-label="Family tree">
+        <section
+          className="tree-section"
+          aria-label={t("Family tree", "Родинне дерево")}
+        >
           <div className="tree-toolbar">
-            <h1>Family tree</h1>
+            <h1>{t("Family tree", "Родинне дерево")}</h1>
             <div className="tree-tools">
-              <div className="segment" role="group" aria-label="Tree view">
-                {views.map(([value, label]) => (
+              <div
+                className="segment"
+                role="group"
+                aria-label={t("Tree view", "Вигляд дерева")}
+              >
+                {views.map(([value, en, uk]) => (
                   <Button
                     key={value}
                     variant="ghost"
@@ -232,7 +278,7 @@ export function App() {
                     aria-pressed={view === value}
                     onClick={() => changeView(value)}
                   >
-                    {label}
+                    {t(en, uk)}
                   </Button>
                 ))}
               </div>
@@ -240,12 +286,12 @@ export function App() {
                 <div
                   className="depth"
                   role="group"
-                  aria-label="Visible generations"
+                  aria-label={t("Visible generations", "Видимі покоління")}
                 >
                   <Button
                     variant="outline"
                     size="icon"
-                    aria-label="Remove generation"
+                    aria-label={t("Remove generation", "Прибрати покоління")}
                     disabled={depth <= 1}
                     onClick={() => {
                       setDepth(depth - 1);
@@ -255,13 +301,11 @@ export function App() {
                   >
                     <Minus />
                   </Button>
-                  <span>
-                    {depth} {depth === 1 ? "generation" : "generations"}
-                  </span>
+                  <span>{generationLabel(depth, language)}</span>
                   <Button
                     variant="outline"
                     size="icon"
-                    aria-label="Add generation"
+                    aria-label={t("Add generation", "Додати покоління")}
                     disabled={depth >= 8}
                     onClick={() => {
                       setDepth(depth + 1);
@@ -292,7 +336,7 @@ export function App() {
             )}
             {(bootstrap.loading || (graph.loading && !graph.value)) && (
               <p className="canvas-message" role="status">
-                Opening the archive…
+                {t("Opening the archive…", "Відкриваємо архів…")}
               </p>
             )}
             {((bootstrap.error && !home) || graph.error) && (
@@ -302,7 +346,7 @@ export function App() {
                   variant="outline"
                   onClick={focus ? graph.retry : bootstrap.retry}
                 >
-                  Retry
+                  {t("Retry", "Повторити")}
                 </Button>
               </div>
             )}
@@ -315,31 +359,41 @@ export function App() {
                     aria-hidden="true"
                   />
                 </div>
-                <h2>Start with yourself</h2>
+                <h2>{t("Start with yourself", "Почніть із себе")}</h2>
                 <p>
-                  Add your own record, then build the tree one relative at a
-                  time.
+                  {t(
+                    "Add your own record, then build the tree one relative at a time.",
+                    "Створіть свій запис, а потім додавайте до дерева родичів.",
+                  )}
                 </p>
                 <Button onClick={() => setEditor({ kind: "home" })}>
-                  <Plus /> Add yourself
+                  <Plus /> {t("Add yourself", "Додати себе")}
                 </Button>
               </div>
             )}
             {graph.value && (
-              <div className="canvas-legend" aria-label="Relationship legend">
+              <div
+                className="canvas-legend"
+                aria-label={t(
+                  "Relationship legend",
+                  "Позначення родинних зв’язків",
+                )}
+              >
                 <span>
-                  <i /> Parentage
+                  <i /> {t("Parentage", "Батьківство")}
                 </span>
                 <span>
-                  <i /> Partnership
+                  <i /> {t("Partnership", "Партнерство")}
                 </span>
               </div>
             )}
           </div>
           {graph.value?.limited && (
             <p className="tree-limit" role="status">
-              This view has reached 180 people. Focus on a relative to explore
-              their branch.
+              {t(
+                "This view has reached 180 people. Focus on a relative to explore their branch.",
+                "У цьому вигляді вже показано 180 осіб. Виберіть родича, щоб переглянути його гілку.",
+              )}
             </p>
           )}
         </section>
@@ -361,7 +415,7 @@ export function App() {
       </main>
       {notice && (
         <div className="toast" role="status">
-          {notice}
+          {t(...notice)}
         </div>
       )}
       {editor && (

@@ -96,7 +96,10 @@ def relationship_row(record: Properties) -> Relationship:
     properties = record["relationship"]
     details: Properties = {"kind": properties["kind"]}
     if record["type"] == "PARENT_OF":
-        details.update(type="parent", role=properties.get("role", "unspecified"))
+        details.update(
+            type="parent",
+            role="mother" if record["source_sex"] == "female" else "father",
+        )
     else:
         details.update(
             type="partner",

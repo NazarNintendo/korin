@@ -11,9 +11,12 @@ import "@fontsource/source-sans-3/cyrillic-600.css";
 import "@xyflow/react/dist/style.css";
 import "./styles.css";
 import { App } from "./app";
+import { LanguageProvider } from "./language-provider";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>
   </StrictMode>,
 );
