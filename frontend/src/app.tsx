@@ -1,7 +1,8 @@
-import { Home, Minus, Plus, TreeDeciduous } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Home, Map as MapIcon, Minus, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { errorText } from "./api-errors";
+import oakMark from "./assets/korin-oak.svg?no-inline";
 import { Editor, type EditMode } from "./components/editor";
 import { Inspector } from "./components/inspector";
 import { ArchiveSearch } from "./components/search";
@@ -9,6 +10,7 @@ import { Tree } from "./components/tree";
 import { Button } from "./components/ui/button";
 import { personName, type Person, type View } from "./domain";
 import { generationLabel, useLocale } from "./locale";
+import { surnameGroups } from "./surname-map";
 
 function useResource<T>(
   identity: string,
@@ -87,6 +89,8 @@ export function App() {
   const [activeSelection, setSelected] = useState("");
   const [view, setView] = useState<View>("extended");
   const [depth, setDepth] = useState(DEFAULT_DEPTH);
+  const [surnameMap, setSurnameMap] = useState(false);
+  const [surnameSeed, setSurnameSeed] = useState<number>();
   const [blocked, setBlocked] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [revision, setRevision] = useState(0);
@@ -105,6 +109,13 @@ export function App() {
   );
   const loadDetail = useCallback(() => api.relationships(selected), [selected]);
   const graph = useResource(focus, loadGraph, revision);
+  const groups = useMemo(
+    () =>
+      surnameMap && graph.value
+        ? surnameGroups(graph.value.people, focus, surnameSeed ?? 0)
+        : undefined,
+    [surnameMap, graph.value, focus, surnameSeed],
+  );
   const detail = useResource(selected, loadDetail, revision);
   const selectedPerson =
     detail.value?.people.find((person) => person.id === selected) ??
@@ -219,9 +230,13 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-icon">
-            <TreeDeciduous aria-hidden="true" strokeWidth={1.35} />
-          </span>
+          <img
+            className="brand-icon"
+            src={oakMark}
+            alt=""
+            width={47}
+            height={47}
+          />
           <span className="brand-word" lang="uk">
             корінь
           </span>
@@ -321,110 +336,158 @@ export function App() {
                 ))}
               </div>
               {home && (
-                <div
-                  className="depth"
-                  role="group"
-                  aria-label={t("Visible generations", "Видимі покоління")}
-                >
+                <div className="tree-options">
                   <Button
+                    className="surname-toggle"
                     variant="outline"
-                    size="icon"
-                    aria-label={t("Remove generation", "Прибрати покоління")}
-                    disabled={depth <= 1}
+                    aria-pressed={surnameMap}
                     onClick={() => {
-                      setDepth(depth - 1);
-                      setExpanded([]);
-                      setLocate(undefined);
+                      if (surnameSeed === undefined) {
+                        setSurnameSeed(
+                          crypto.getRandomValues(new Uint32Array(1))[0],
+                        );
+                      }
+                      setSurnameMap(!surnameMap);
                     }}
                   >
-                    <Minus />
+                    <MapIcon /> {t("Surname map", "Мапа прізвищ")}
                   </Button>
-                  <span>{generationLabel(depth, language)}</span>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label={t("Add generation", "Додати покоління")}
-                    disabled={depth >= 8}
-                    onClick={() => {
-                      setDepth(depth + 1);
-                      setLocate(undefined);
-                    }}
+                  <div
+                    className="depth"
+                    role="group"
+                    aria-label={t("Visible generations", "Видимі покоління")}
                   >
-                    <Plus />
-                  </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={t("Remove generation", "Прибрати покоління")}
+                      disabled={depth <= 1}
+                      onClick={() => {
+                        setDepth(depth - 1);
+                        setExpanded([]);
+                        setLocate(undefined);
+                      }}
+                    >
+                      <Minus />
+                    </Button>
+                    <span>{generationLabel(depth, language)}</span>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={t("Add generation", "Додати покоління")}
+                      disabled={depth >= 8}
+                      onClick={() => {
+                        setDepth(depth + 1);
+                        setLocate(undefined);
+                      }}
+                    >
+                      <Plus />
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>
           </div>
-          <div className="canvas">
-            {graph.value && focus && (
-              <Tree
-                graph={graph.value}
-                focus={focus}
-                selected={selected}
-                home={home}
-                view={view}
-                blocked={blocked}
-                locateId={locate}
-                focusVersion={focusVersion}
-                loading={graph.loading}
-                onBranch={toggleBranch}
-                onSelect={selectCard}
-              />
-            )}
-            {(bootstrap.loading || (graph.loading && !graph.value)) && (
-              <p className="canvas-message" role="status">
-                {t("Opening the archive…", "Відкриваємо архів…")}
-              </p>
-            )}
-            {((bootstrap.error && !home) || graph.error) && (
-              <div className="canvas-message" role="alert">
-                {graph.error ?? bootstrap.error}
-                <Button
-                  variant="outline"
-                  onClick={focus ? graph.retry : bootstrap.retry}
-                >
-                  {t("Retry", "Повторити")}
-                </Button>
-              </div>
-            )}
-            {emptyTree && (
-              <div className="empty-state">
-                <div className="empty-mark">
-                  <TreeDeciduous
-                    size={45}
-                    strokeWidth={1.15}
-                    aria-hidden="true"
-                  />
-                </div>
-                <h2>{t("Start with yourself", "Почніть із себе")}</h2>
-                <p>
-                  {t(
-                    "Add your own record, then build the tree one relative at a time.",
-                    "Створіть свій запис, а потім додавайте до дерева родичів.",
-                  )}
-                </p>
-                <Button onClick={() => setEditor({ kind: "home" })}>
-                  <Plus /> {t("Add yourself", "Додати себе")}
-                </Button>
-              </div>
-            )}
-            {graph.value && (
-              <div
-                className="canvas-legend"
-                aria-label={t(
-                  "Relationship legend",
-                  "Позначення родинних зв’язків",
-                )}
+          <div className="tree-display">
+            {groups && (
+              <section
+                className="surname-legend"
+                aria-label={t("Surname legend", "Позначення прізвищ")}
               >
-                <span>
-                  <i /> {t("Parentage", "Батьківство")}
-                </span>
-                <span>
-                  <i /> {t("Partnership", "Партнерство")}
-                </span>
-              </div>
+                <h2>{t("Surnames", "Прізвища")}</h2>
+                {groups.length ? (
+                  <ul tabIndex={0}>
+                    {groups.map((group) => (
+                      <li key={group.key}>
+                        <i
+                          style={{ backgroundColor: group.color }}
+                          aria-hidden="true"
+                        />
+                        {group.name}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>
+                    {t(
+                      "No known surnames in this view.",
+                      "У цьому вигляді немає відомих прізвищ.",
+                    )}
+                  </p>
+                )}
+              </section>
             )}
+            <div className="canvas">
+              {graph.value && focus && (
+                <Tree
+                  graph={graph.value}
+                  focus={focus}
+                  selected={selected}
+                  home={home}
+                  view={view}
+                  blocked={blocked}
+                  locateId={locate}
+                  focusVersion={focusVersion}
+                  loading={graph.loading}
+                  surnameMap={groups}
+                  onBranch={toggleBranch}
+                  onSelect={selectCard}
+                />
+              )}
+              {(bootstrap.loading || (graph.loading && !graph.value)) && (
+                <p className="canvas-message" role="status">
+                  {t("Opening the archive…", "Відкриваємо архів…")}
+                </p>
+              )}
+              {((bootstrap.error && !home) || graph.error) && (
+                <div className="canvas-message" role="alert">
+                  {graph.error ?? bootstrap.error}
+                  <Button
+                    variant="outline"
+                    onClick={focus ? graph.retry : bootstrap.retry}
+                  >
+                    {t("Retry", "Повторити")}
+                  </Button>
+                </div>
+              )}
+              {emptyTree && (
+                <div className="empty-state">
+                  <img
+                    className="empty-mark"
+                    src={oakMark}
+                    alt=""
+                    width={74}
+                    height={74}
+                  />
+                  <h2>{t("Start with yourself", "Почніть із себе")}</h2>
+                  <p>
+                    {t(
+                      "Add your own record, then build the tree one relative at a time.",
+                      "Створіть свій запис, а потім додавайте до дерева родичів.",
+                    )}
+                  </p>
+                  <Button onClick={() => setEditor({ kind: "home" })}>
+                    <Plus /> {t("Add yourself", "Додати себе")}
+                  </Button>
+                </div>
+              )}
+              {graph.value && (
+                <div
+                  className="canvas-legend"
+                  aria-label={t(
+                    "Relationship legend",
+                    "Позначення родинних зв’язків",
+                  )}
+                >
+                  <span>
+                    <i /> {t("Parentage", "Батьківство")}
+                  </span>
+                  <span>
+                    <i /> {t("Partnership", "Партнерство")}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
           {graph.value?.limited && (
             <p className="tree-limit" role="status">

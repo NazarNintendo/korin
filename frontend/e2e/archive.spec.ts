@@ -40,6 +40,8 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(
     page.getByRole("heading", { name: "Start with yourself" }),
   ).toBeVisible();
+  const mark = await page.locator(".brand-icon").getAttribute("src");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", mark!);
   const stats = page.locator(".tree-stats dd");
   const inspectorIdentity = page.locator("#person-inspector .identity");
   await expect(stats).toHaveText(["0 / 0", "0 / 0"]);
@@ -266,7 +268,7 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   expect(ancestor.death.qualifier).toBe("unknown");
   const ancestorCard = page
     .locator(".person-card")
-    .filter({ hasText: "Петро Іванович Пракорінь" });
+    .filter({ hasText: "Петро Іванович" });
   await expect(
     ancestorCard.getByRole("img", { name: "Male", exact: true }),
   ).toBeVisible();
@@ -293,6 +295,10 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   }
   await page.setViewportSize({ width: 1440, height: 960 });
   await radio("Female").press("Space");
+  await dialog.getByLabel("Surname", { exact: true }).fill("Корольова");
+  await dialog
+    .getByLabel("Birth surname", { exact: true })
+    .fill("Навчальний-Лук’яненко");
   await select("Death date").selectOption("exact");
   await select("Death date precision").selectOption("year");
   await dialog.getByLabel("Death date year", { exact: true }).fill("1920");
@@ -333,7 +339,12 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   const adopted = await request.post(`/api/people/${home.id}/relatives`, {
     data: {
       action: "child",
-      person: { given_name: "Ірина", surname: "Приклад", sex: "female" },
+      person: {
+        given_name: "Іриней",
+        surname: "Корольов",
+        birth_surname: "Навчальний-Лук’яненко",
+        sex: "male",
+      },
       details: { type: "parent", kind: "adoptive" },
       second_parent: { id: third.id },
     },
@@ -344,6 +355,37 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(page.locator(".person-card")).toHaveCount(6);
   await expect(page.locator(".junction")).toHaveCount(2);
   await expect(page.getByRole("heading", { name: /Олексій/ })).toBeVisible();
+  const map = page.getByRole("button", { name: "Surname map", exact: true });
+  await expect(map).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".surname-legend")).toHaveCount(0);
+  await map.click();
+  await expect(map).toHaveAttribute("aria-pressed", "true");
+  const legend = page.locator(".surname-legend li");
+  await expect(legend).toHaveCount(5);
+  await expect(legend.first()).toHaveText("Навчальний-Лук’яненко");
+  await expect(legend.filter({ hasText: /^Корольов$/ })).toHaveCount(1);
+  await expect(legend.filter({ hasText: "Корольова" })).toHaveCount(0);
+  const focusCard = page.locator('.person-card[data-focus="true"]');
+  const surnameCard = page
+    .locator(".person-card")
+    .filter({ hasText: "Іриней Корольов" });
+  await expect(surnameCard).toHaveAttribute("data-surname", "корольов");
+  await expect(ancestorCard).toHaveAttribute("data-surname", "корольов");
+  await expect(surnameCard).not.toHaveAttribute(
+    "data-surname",
+    (await focusCard.getAttribute("data-surname"))!,
+  );
+  await expect(page.locator(".surname-regions g[data-surname]")).toHaveCount(5);
+  const withMap = await exportTree(page);
+  if (process.env.KORIN_E2E_SCREENSHOTS) {
+    await page.screenshot({
+      path: `${process.env.KORIN_E2E_SCREENSHOTS}/surname-map.png`,
+    });
+  }
+  await map.click();
+  await expect(page.locator(".surname-legend, .surname-regions")).toHaveCount(
+    0,
+  );
   await expect(stats).toHaveText(["6 / 8", "3 / 3"]);
   await expect(page.locator(".generation-index li")).toHaveText([
     "-1",
@@ -445,6 +487,7 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   expect(rendered.cards.some((card) => card.offscreen)).toBe(true);
   const zoomed = await graphZoom();
   const full = await exportTree(page);
+  expect(withMap.height).toBeGreaterThan(full.height);
   expect(await graphZoom()).toBeGreaterThanOrEqual(zoomed);
   expect(full.width).toBe(exportScale * (rendered.width + 64));
   expect(full.height).toBe(
@@ -558,6 +601,24 @@ test("build and correct a family from the tree", async ({ page, request }) => {
           0,
           Math.min(1, (red - backgroundRed) / (inkRed - backgroundRed)),
         );
+      // Compare local ink coverage so downsampling at a glyph edge counts in both renders.
+      function localInk(image: typeof actual, col: number, row: number) {
+        const read = (column: number, line: number) =>
+          column >= 0 &&
+          column < image.width &&
+          line >= 0 &&
+          line < image.height
+            ? ink(image.rgba[4 * (line * image.width + column)])
+            : 0;
+        return (
+          (4 * read(col, row) +
+            read(col - 1, row) +
+            read(col + 1, row) +
+            read(col, row - 1) +
+            read(col, row + 1)) /
+          8
+        );
+      }
       let best = { similarity: 0, coverage: 0 };
       // The live card can sit on a fractional pixel after fitting the canvas.
       for (let dy = -2; dy <= 2; dy++) {
@@ -567,13 +628,11 @@ test("build and correct a family from the tree", async ({ page, request }) => {
           let commonInk = 0;
           for (let row = 0; row < actual.height; row++) {
             for (let col = 0; col < actual.width; col++) {
-              const livePixel = ink(
-                actual.rgba[4 * (row * actual.width + col)],
-              );
-              const exportPixel = ink(
-                captured.rgba[
-                  4 * ((y + dy + row) * captured.width + x + dx + col)
-                ],
+              const livePixel = localInk(actual, col, row);
+              const exportPixel = localInk(
+                captured,
+                x + dx + col,
+                y + dy + row,
               );
               liveInk += livePixel;
               exportInk += exportPixel;
@@ -597,7 +656,6 @@ test("build and correct a family from the tree", async ({ page, request }) => {
       backgroundRed: offset.backgroundRed,
     },
   );
-  // Rasterizing and downsampling light text on the dark card shifts glyph-edge coverage.
   expect(lettering.similarity).toBeGreaterThan(0.84);
   expect(Math.abs(lettering.coverage - 1)).toBeLessThan(0.1);
   await page
@@ -688,5 +746,30 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(
     page.getByRole("heading", { name: "Family tree" }),
   ).toBeVisible();
+  const guest = await request.post(`/api/people/${home.id}/relatives`, {
+    data: {
+      action: "child",
+      person: { given_name: "Гість", birth_surname: "Корольов", sex: "male" },
+    },
+  });
+  expect(guest.status()).toBe(201);
+  await page.getByRole("searchbox", { name: "Search people" }).fill("Гість");
+  await page
+    .locator(".archive-results")
+    .getByRole("button", { name: /Гість/ })
+    .click();
+  await expect(focusCard).toContainText("Гість");
+  await map.click();
+  await expect(page.locator(".surname-legend ul")).toHaveCSS(
+    "flex-direction",
+    "column",
+  );
+  await expect(legend).toHaveText([
+    "Корольов",
+    "Навчальний-Лук’яненко",
+    "Синтетична",
+    "Умовна",
+  ]);
+  await expect(focusCard).not.toHaveAttribute("data-surname", /.+/);
   expect(crashes).toEqual([]);
 });

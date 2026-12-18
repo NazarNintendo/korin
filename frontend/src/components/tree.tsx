@@ -31,6 +31,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { personName, type Graph, type Person, type View } from "../domain";
 import { downloadTree } from "../export-tree";
@@ -42,7 +43,9 @@ import {
   type LayoutInput,
 } from "../layout";
 import { useLocale } from "../locale";
+import type { SurnameGroup } from "../surname-map";
 import { PersonLifespan, PersonPortrait } from "./person-identity";
+import { SurnameRegions } from "./surname-regions";
 import { Button } from "./ui/button";
 
 type Card = Node<
@@ -51,6 +54,7 @@ type Card = Node<
     focused: boolean;
     home: boolean;
     selected: boolean;
+    surname?: SurnameGroup;
     branch?: "open" | "closed" | "more";
     onSelect: (id: string) => void;
     onBranch: (id: string, branch: "open" | "closed" | "more") => void;
@@ -60,7 +64,16 @@ type Card = Node<
 
 function PersonCard({ data }: NodeProps<Card>) {
   const { t } = useLocale();
-  const { person, focused, home, selected, branch, onSelect, onBranch } = data;
+  const {
+    person,
+    focused,
+    home,
+    selected,
+    surname,
+    branch,
+    onSelect,
+    onBranch,
+  } = data;
   const name = personName(person, t);
   return (
     <div
@@ -68,6 +81,8 @@ function PersonCard({ data }: NodeProps<Card>) {
       data-focus={focused}
       data-selected={selected}
       data-life={person.life_status}
+      data-surname={surname?.key}
+      style={surname && ({ "--surname-color": surname.color } as CSSProperties)}
     >
       <Handle type="target" position={Position.Top} />
       <Handle type="source" position={Position.Bottom} />
@@ -157,35 +172,21 @@ const edgeTypes = {
   partnership: RelationshipEdge,
 };
 
-function EdgeHighlight({
-  id,
-  top,
-  bottom,
-}: {
-  id: string;
-  top: number;
-  bottom: number;
-}) {
-  const band = 46;
-  const distance = bottom - top + band;
+function EdgeHighlight({ id }: { id: string }) {
+  const spacing = 420;
+  const duration = 2550;
   const gradient = useRef<SVGLinearGradientElement>(null);
   useEffect(() => {
     const element = gradient.current;
     if (!element) return;
 
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const duration = Math.max(6400, (distance * 1000) / 115);
     let start: number | undefined;
     let frame = 0;
-    let lastOffset = -1;
     const sweep = (now: number) => {
       start ??= now;
-      const progress = ((now - start) % duration) / (duration * 0.75);
-      const offset = distance * Math.min(progress, 1);
-      if (offset !== lastOffset) {
-        element.setAttribute("gradientTransform", `translate(0 ${offset})`);
-        lastOffset = offset;
-      }
+      const offset = (spacing * ((now - start) % duration)) / duration;
+      element.setAttribute("gradientTransform", `translate(0 ${offset})`);
       frame = requestAnimationFrame(sweep);
     };
     function updateMotion() {
@@ -199,7 +200,7 @@ function EdgeHighlight({
       cancelAnimationFrame(frame);
       motion.removeEventListener("change", updateMotion);
     };
-  }, [distance]);
+  }, []);
 
   return (
     <svg className="edge-highlight" width={0} height={0} aria-hidden="true">
@@ -209,14 +210,17 @@ function EdgeHighlight({
           ref={gradient}
           id={id}
           gradientUnits="userSpaceOnUse"
+          spreadMethod="repeat"
           x1={0}
           x2={0}
-          y1={top - band}
-          y2={top}
+          y1={0}
+          y2={spacing}
         >
           <stop offset="0" stopOpacity="0" />
-          <stop offset="0.34" stopOpacity="0.16" />
-          <stop offset="0.68" stopOpacity="0.62" />
+          <stop offset="0.06" stopOpacity="0.16" />
+          <stop offset="0.15" stopOpacity="0.5" />
+          <stop offset="0.20" stopOpacity="0.96" />
+          <stop offset="0.235" stopOpacity="0" />
           <stop offset="1" stopOpacity="0" />
         </linearGradient>
       </defs>
@@ -414,6 +418,7 @@ export function Tree({
   locateId,
   focusVersion,
   loading,
+  surnameMap,
   onSelect,
   onBranch,
 }: {
@@ -426,6 +431,7 @@ export function Tree({
   locateId?: string;
   focusVersion: number;
   loading: boolean;
+  surnameMap?: SurnameGroup[];
   onSelect: Card["data"]["onSelect"];
   onBranch: Card["data"]["onBranch"];
 }) {
@@ -492,6 +498,11 @@ export function Tree({
   const hasParentage = layout?.edges.some((edge) => edge.type === "parentage");
   const nodes = useMemo(() => {
     if (!layout) return [];
+    const surnames = new Map(
+      surnameMap?.flatMap((group) =>
+        group.people.map((id) => [id, group] as const),
+      ),
+    );
     const visible = new Set<string>();
     graph.relationships.forEach((edge) => {
       if (view !== "ancestors") visible.add(edge.source);
@@ -522,6 +533,7 @@ export function Tree({
             focused: person.id === focus,
             selected: person.id === selected,
             home: person.id === home,
+            surname: surnames.get(person.id),
             branch,
             onSelect,
             onBranch,
@@ -530,7 +542,18 @@ export function Tree({
       ];
     });
     return [...cards, ...layout.junctions];
-  }, [layout, graph, blocked, selected, focus, home, view, onSelect, onBranch]);
+  }, [
+    layout,
+    graph,
+    blocked,
+    selected,
+    focus,
+    home,
+    view,
+    onSelect,
+    onBranch,
+    surnameMap,
+  ]);
   const edges = useMemo(
     () =>
       (layout?.edges ?? []).map((edge) => ({
@@ -601,16 +624,13 @@ export function Tree({
           gap={19}
           size={1}
         />
-        {rows.length > 0 && <GenerationGuides rows={rows} />}
-        {hasParentage && (
-          <EdgeHighlight
-            id={highlightId}
-            top={rows[0].center - CARD_HEIGHT / 2}
-            bottom={rows.at(-1)!.center + CARD_HEIGHT / 2}
-          />
+        {layout && surnameMap && (
+          <SurnameRegions groups={surnameMap} positions={layout.positions} />
         )}
+        {rows.length > 0 && <GenerationGuides rows={rows} />}
+        {hasParentage && <EdgeHighlight id={highlightId} />}
         <PositionView
-          fitKey={`${focus}:${view}:${focusVersion}`}
+          fitKey={`${focus}:${view}:${focusVersion}:${surnameMap !== undefined}`}
           focus={focus}
           locateId={locateId}
           layout={layout}

@@ -59,8 +59,20 @@ export async function downloadTree(canvas: HTMLElement, nodes: Rect) {
   );
   const legend = canvas.querySelector<HTMLElement>(".canvas-legend");
   const width = right - left + 2 * padding;
-  const height = bottom - top + 2 * padding + (legend?.offsetHeight ?? 0);
-  viewport.style.transform = `translate(${padding - left}px, ${padding - top}px) scale(1)`;
+  const graphHeight = bottom - top + 2 * padding;
+  const x = padding - left;
+  const y = padding - top;
+  viewport.style.transform = `translate(${x}px, ${y}px) scale(1)`;
+  snapshot
+    .querySelector(".surname-region-world")
+    ?.setAttribute("transform", `translate(${x} ${y})`);
+  const surnameLegend = canvas.parentElement
+    ?.querySelector<HTMLElement>(".surname-legend")
+    ?.cloneNode(true) as HTMLElement | undefined;
+  if (surnameLegend) {
+    surnameLegend.style.top = `${graphHeight}px`;
+    snapshot.append(surnameLegend);
+  }
   snapshot
     .querySelectorAll(
       ".react-flow__background, .react-flow__controls, .branch-toggle, .canvas-message, .generation-guides, .generation-index, .edge-highlight",
@@ -69,7 +81,6 @@ export async function downloadTree(canvas: HTMLElement, nodes: Rect) {
   snapshot.classList.add("tree-export");
   Object.assign(snapshot.style, {
     width: `${width}px`,
-    height: `${height}px`,
     minHeight: "0",
   });
   const host = document.createElement("div");
@@ -88,6 +99,11 @@ export async function downloadTree(canvas: HTMLElement, nodes: Rect) {
   try {
     const { toBlob } = await import("html-to-image");
     await document.fonts.ready;
+    const height =
+      graphHeight +
+      (legend?.offsetHeight ?? 0) +
+      (surnameLegend?.offsetHeight ?? 0);
+    snapshot.style.height = `${height}px`;
     const name = snapshot.querySelector<HTMLElement>(".card-copy strong");
     const fontEmbedCSS = await treeFontCSS(
       name ? getComputedStyle(name).fontSize : "inherit",

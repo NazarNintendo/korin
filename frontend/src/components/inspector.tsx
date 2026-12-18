@@ -79,9 +79,6 @@ export function Inspector({
         </div>
       ) : (
         <>
-          <p className="section-label">
-            {t("Selected person", "Вибрана особа")}
-          </p>
           <div className="identity">
             <PersonPortrait person={person} size={53} />
             <div>

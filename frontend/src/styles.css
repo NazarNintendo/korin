@@ -2,29 +2,45 @@
   font-family: "Source Sans 3", system-ui, sans-serif;
   --serif: "Lora", Georgia, serif;
   color-scheme: dark;
-  --ink: #e5e7d9;
-  --muted: #adb6a5;
-  --gold: #c9ae79;
-  --green: #344b3a;
-  --green-hover: #405842;
-  --line: #39463b;
-  --outline: #556252;
-  --paper: #1c241e;
-  --canvas: #19221c;
-  --panel: #212a23;
-  --surface: #273229;
-  --hover: #303d31;
-  --grid: #354338;
-  --parentage: #829877;
-  --partnership: #ad9062;
-  --danger: #e0a99a;
-  --danger-surface: #392c28;
-  --danger-line: #6b4f43;
-  --shadow: #0d160f60;
+  --ink: #f5e9e1;
+  --muted: #c8b5b0;
+  --gold: #efbb83;
+  --oak: #684536;
+  --oak-hover: #79513f;
+  --line: #574149;
+  --outline: #8a6c6b;
+  --topbar: #412923;
+  --paper: #302426;
+  --canvas: #1a181f;
+  --panel: #372c34;
+  --surface: #443437;
+  --hover: #523e3f;
+  --grid: #483c4a;
+  --parentage: #ad9ab8;
+  --partnership: #ce986c;
+  --danger: #f5baa8;
+  --danger-surface: #4a2c2c;
+  --danger-line: #916057;
+  --shadow: #100b1660;
+  --card-oak: #efddca;
+  --card-stone: #ddd3d2;
+  --card-focus: #f2ca9d;
+  --card-ink: #2e211f;
+  --card-muted: #59443e;
   color: var(--ink);
   background: var(--paper);
   font-synthesis: none;
   line-height: 1.45;
+  scrollbar-color: #92706d var(--panel);
+}
+
+::selection {
+  background: #e8b57e;
+  color: var(--card-ink);
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 * {
@@ -84,7 +100,7 @@ button svg {
   justify-content: space-between;
   gap: 22px;
   border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--topbar);
   z-index: 5;
 }
 .brand,
@@ -94,21 +110,14 @@ button svg {
   gap: 15px;
 }
 .brand-icon {
-  display: grid;
-  place-items: center;
+  display: block;
+  flex: 0 0 auto;
   width: 47px;
   height: 47px;
-  border-radius: 8px;
-  background: var(--green);
-  color: var(--gold);
-}
-.brand-icon svg {
-  width: 28px;
-  height: 28px;
 }
 .brand-word {
   font: 600 33px/1 var(--serif);
-  letter-spacing: -0.055em;
+  letter-spacing: -0.04em;
   padding-bottom: 3px;
 }
 .brand-subtitle {
@@ -158,13 +167,13 @@ button svg {
     color 0.15s ease;
 }
 .button-primary {
-  background: var(--green);
-  border-color: var(--green);
+  background: var(--oak);
+  border-color: var(--oak);
   color: var(--ink);
 }
 .button-primary:hover:not(:disabled) {
-  background: var(--green-hover);
-  border-color: var(--green-hover);
+  background: var(--oak-hover);
+  border-color: var(--oak-hover);
 }
 .button-outline {
   border-color: var(--outline);
@@ -294,6 +303,7 @@ button svg {
 .tree-toolbar {
   padding: 28px 29px 14px;
   z-index: 2;
+  background: var(--paper);
 }
 .tree-heading {
   display: flex;
@@ -306,7 +316,7 @@ button svg {
 .tree-toolbar h1 {
   font-weight: 600;
   font-size: clamp(35px, 4vw, 53px);
-  letter-spacing: -0.045em;
+  letter-spacing: -0.04em;
   line-height: 1.16;
 }
 .tree-stats {
@@ -344,6 +354,68 @@ button svg {
   gap: 10px;
   flex-wrap: wrap;
 }
+.tree-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.surname-toggle[aria-pressed="true"] {
+  color: var(--gold);
+  background: var(--oak);
+  border-color: var(--gold);
+}
+.tree-display {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.surname-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 29px;
+  border-top: 1px solid var(--line);
+  background: #272129;
+  font-size: 14px;
+}
+.surname-legend h2 {
+  font:
+    600 14px/1.5 "Source Sans 3",
+    system-ui,
+    sans-serif;
+  color: var(--muted);
+}
+.surname-legend ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  min-width: 0;
+  max-height: 8rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.surname-legend ul:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.surname-legend li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.surname-legend i {
+  flex: 0 0 9px;
+  height: 9px;
+  margin-top: 6px;
+  border-radius: 2px;
+}
 .segment {
   display: inline-flex;
   border: 1px solid var(--outline);
@@ -366,7 +438,7 @@ button svg {
   border-left: 1px solid var(--line);
 }
 .segment .button[aria-pressed="true"] {
-  background: var(--green);
+  background: var(--oak);
   color: var(--ink);
   opacity: 1;
 }
@@ -390,6 +462,7 @@ button svg {
 .canvas {
   --generation-inset: 24px;
   flex: 1;
+  min-width: 0;
   min-height: 440px;
   position: relative;
   isolation: isolate;
@@ -411,6 +484,25 @@ button svg {
   background-image: radial-gradient(var(--grid) 0.7px, transparent 0.7px);
   background-size: 19px 19px;
 }
+.tree-export > .surname-legend {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 24px;
+  padding-inline: 8px;
+  background: var(--canvas);
+}
+.tree-export .surname-legend ul {
+  max-height: none;
+  overflow: visible;
+}
+.surname-regions {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .generation-guides,
 .generation-index {
   position: absolute;
@@ -423,10 +515,10 @@ button svg {
 .generation-guides span {
   position: absolute;
   inset-inline: calc(var(--generation-inset) + 17px) 0;
-  border-top: 1px dashed #75816b55;
+  border-top: 1px dashed #ac9bb047;
 }
 .generation-guides span[data-generation="0"] {
-  border-color: #b9aa775c;
+  border-color: #e6b98469;
 }
 .generation-index {
   z-index: 5;
@@ -452,20 +544,20 @@ button svg {
   font-variant-numeric: tabular-nums;
 }
 .generation-index li[data-generation="0"] {
-  background: #343a2b;
-  border-color: #696445;
+  background: #463027;
+  border-color: #906444;
   color: var(--gold);
 }
 .edge-highlight {
   position: absolute;
   fill: none;
-  stroke-width: 2.3px;
+  stroke-width: 2.8px;
   stroke-linecap: round;
   stroke-linejoin: round;
   pointer-events: none;
 }
 .edge-highlight stop {
-  stop-color: #d7c894;
+  stop-color: #fff0cf;
 }
 .canvas-legend {
   position: absolute;
@@ -527,15 +619,9 @@ button svg {
   max-width: 310px;
 }
 .empty-mark {
-  width: 89px;
-  height: 89px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--green);
-  outline: 1px solid var(--gold);
-  outline-offset: 5px;
-  color: var(--gold);
+  display: block;
+  width: 74px;
+  height: 74px;
 }
 .empty-state .button {
   margin-top: 9px;
@@ -550,26 +636,26 @@ button svg {
 }
 
 .person-card {
+  --card-fill: var(--card-oak);
   position: relative;
   width: 100%;
   height: 100%;
-  border: 1px solid var(--outline);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 4px 7px var(--shadow);
-}
-.person-card[data-focus="true"] {
-  color: var(--ink);
-  background: var(--green);
-  border-color: #60755e;
+  border: 1px solid #ceb29f;
+  border-radius: 12px;
+  background: var(--card-fill);
+  color: var(--card-ink);
 }
 .person-card[data-life="deceased"] {
-  background: #2b302b;
-  border-color: #565c50;
+  --card-fill: var(--card-stone);
+  border-color: #96848e;
 }
-.person-card[data-life="deceased"][data-focus="true"] {
-  background: #363f36;
-  border-color: #667164;
+.person-card[data-focus="true"] {
+  --card-fill: var(--card-focus);
+  border-color: #d9a267;
+}
+.person-card[data-surname] {
+  background: color-mix(in oklab, var(--surname-color) 36%, var(--card-oak));
+  border-color: color-mix(in oklab, var(--surname-color) 68%, var(--card-ink));
 }
 .person-card[data-selected="true"] {
   outline: 2px solid var(--gold);
@@ -588,7 +674,7 @@ button svg {
   background: transparent;
 }
 .person-hit:hover {
-  background: #adc28d0c;
+  background: #7a4c2212;
 }
 .card-copy {
   display: grid;
@@ -606,17 +692,14 @@ button svg {
 .card-copy small {
   font-size: 14px;
   line-height: 1.21;
-  color: var(--muted);
-}
-.person-card[data-focus="true"] .card-copy small {
-  color: #cdd4bd;
+  color: var(--card-muted);
 }
 .card-age {
   white-space: nowrap;
 }
 .card-portrait {
   border-radius: 50%;
-  background: #39493a;
+  background: #be9b86;
   object-fit: cover;
 }
 .initials {
@@ -626,20 +709,20 @@ button svg {
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  color: #d4dfc2;
-  background: #39493a;
-  border: 1px solid #556851;
+  color: #3c272e;
+  background: #be9b86;
+  border: 1px solid #9b7569;
   font: 600 16px/1 var(--serif);
   text-transform: uppercase;
 }
 .person-card[data-focus="true"] .initials {
-  background: #506045;
-  border-color: #506045;
+  background: #bd8f70;
+  border-color: #bd8f70;
 }
 .card-identity[data-life="deceased"] .initials {
-  color: #cbcdc0;
-  background: #3c443a;
-  border-color: #5c6659;
+  color: #392b32;
+  background: #c1adb6;
+  border-color: #9c8795;
 }
 .card-identity {
   flex: 0 0 auto;
@@ -663,26 +746,26 @@ button svg {
   height: 13px;
 }
 .card-marker[data-marker="male"] {
-  color: #abc8d7;
-  background: #344750;
+  color: #bfe0ee;
+  background: #385261;
 }
 .card-marker[data-marker="female"] {
-  color: #d3adc0;
-  background: #4b3944;
+  color: #f0c3d5;
+  background: #704459;
 }
 .card-marker[data-marker="living"] {
-  color: #b6cba5;
-  background: #334a37;
+  color: #f8dcbc;
+  background: #6d4b3c;
 }
 .card-marker[data-marker="deceased"] {
-  color: #c1c4b7;
-  background: #42483e;
+  color: #e9dce9;
+  background: #625363;
 }
 .card-home {
   position: absolute;
   top: 5px;
   right: 7px;
-  color: var(--gold);
+  color: #70482e;
 }
 .branch-toggle {
   position: absolute;
@@ -757,7 +840,6 @@ button svg {
   display: flex;
   gap: 13px;
   align-items: flex-start;
-  margin-top: 16px;
 }
 .identity .initials {
   width: 53px;
@@ -883,7 +965,7 @@ button svg {
   position: fixed;
   z-index: 20;
   inset: 0;
-  background: #0e1510aa;
+  background: #150d19b8;
 }
 .dialog-content {
   position: fixed;
@@ -1025,7 +1107,7 @@ button svg {
 }
 .person-toggle-option input:checked + span {
   color: var(--ink);
-  background: var(--green);
+  background: var(--oak);
 }
 .person-toggle-option input:disabled:not(:checked) + span {
   color: var(--muted);
@@ -1078,7 +1160,7 @@ button svg {
   overflow-wrap: anywhere;
 }
 .check-field input {
-  accent-color: var(--green);
+  accent-color: var(--oak);
   min-width: 15px;
   min-height: 15px;
 }
@@ -1137,7 +1219,7 @@ button svg {
   max-width: 90vw;
   border-radius: 6px;
   color: var(--ink);
-  background: var(--green);
+  background: var(--oak);
   box-shadow: 0 4px 16px var(--shadow);
 }
 
@@ -1148,6 +1230,19 @@ button svg {
   }
   .inspector {
     overflow: auto;
+  }
+}
+@media (min-width: 1100px) {
+  .tree-display {
+    flex-direction: row-reverse;
+  }
+  .tree-display > .surname-legend {
+    flex: 0 0 clamp(10rem, 15vw, 13rem);
+    padding: 14px;
+    border-inline-start: 1px solid var(--line);
+  }
+  .tree-display > .surname-legend ul {
+    max-height: none;
   }
 }
 @media (max-width: 760px) {
@@ -1165,10 +1260,6 @@ button svg {
     width: 34px;
     height: 34px;
     border-radius: 6px;
-  }
-  .brand-icon svg {
-    width: 21px;
-    height: 21px;
   }
   .brand-word {
     font-size: 23px;
@@ -1216,6 +1307,9 @@ button svg {
   }
   .tree-tools {
     row-gap: 8px;
+  }
+  .surname-legend {
+    padding-inline: 14px;
   }
   .segment .button {
     font-size: 14px;
