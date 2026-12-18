@@ -14,6 +14,7 @@ import {
   type EdgeProps,
   type Node,
   type NodeProps,
+  type XYPosition,
 } from "@xyflow/react";
 import ELK from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
@@ -55,6 +56,7 @@ type Card = Node<
     home: boolean;
     selected: boolean;
     surname?: SurnameGroup;
+    surnameEmphasis?: "highlighted" | "dimmed";
     branch?: "open" | "closed" | "more";
     onSelect: (id: string) => void;
     onBranch: (id: string, branch: "open" | "closed" | "more") => void;
@@ -70,6 +72,7 @@ function PersonCard({ data }: NodeProps<Card>) {
     home,
     selected,
     surname,
+    surnameEmphasis,
     branch,
     onSelect,
     onBranch,
@@ -82,6 +85,7 @@ function PersonCard({ data }: NodeProps<Card>) {
       data-selected={selected}
       data-life={person.life_status}
       data-surname={surname?.key}
+      data-surname-emphasis={surnameEmphasis}
       style={surname && ({ "--surname-color": surname.color } as CSSProperties)}
     >
       <Handle type="target" position={Position.Top} />
@@ -147,6 +151,25 @@ function Junction() {
 
 const nodeTypes = { person: PersonCard, junction: Junction };
 const gridColor = "var(--grid)";
+const minZoom = 0.16;
+const fitPadding = {
+  top: "30px",
+  right: "30px",
+  bottom: "80px",
+  left: "66px",
+} as const;
+
+function cardBounds(points: XYPosition[]) {
+  if (!points.length) return;
+  const x = Math.min(...points.map((point) => point.x));
+  const y = Math.min(...points.map((point) => point.y));
+  return {
+    x,
+    y,
+    width: Math.max(...points.map((point) => point.x)) - x + CARD_WIDTH,
+    height: Math.max(...points.map((point) => point.y)) - y + CARD_HEIGHT,
+  };
+}
 
 function RelationshipEdge({
   data,
@@ -274,12 +297,14 @@ function PositionView({
   focus,
   locateId,
   layout,
+  highlightedGroup,
   ready,
 }: {
   fitKey: string;
   focus: string;
   locateId?: string;
   layout?: Layout;
+  highlightedGroup?: SurnameGroup;
   ready: boolean;
 }) {
   const { t } = useLocale();
@@ -298,31 +323,72 @@ function PositionView({
   const [exportFailed, setExportFailed] = useState(false);
   const lastFit = useRef("");
   const lastLocate = useRef<string | undefined>(undefined);
+  const lastSurname = useRef<string | undefined>(undefined);
   const fit = useCallback(() => {
-    const points = Object.values(layout?.positions ?? {});
-    if (!points.length || !width || !height) return;
-    const x = Math.min(...points.map((point) => point.x));
-    const y = Math.min(...points.map((point) => point.y));
-    const bounds = {
-      x,
-      y,
-      width: Math.max(...points.map((point) => point.x)) - x + CARD_WIDTH,
-      height: Math.max(...points.map((point) => point.y)) - y + CARD_HEIGHT,
-    };
-    const viewport = getViewportForBounds(bounds, width, height, 0.16, 1, {
-      top: "30px",
-      right: "30px",
-      bottom: "80px",
-      left: "66px",
-    });
+    const bounds = cardBounds(Object.values(layout?.positions ?? {}));
+    if (!bounds || !width || !height) return;
+    const viewport = getViewportForBounds(
+      bounds,
+      width,
+      height,
+      minZoom,
+      1,
+      fitPadding,
+    );
     void setViewport(
       { ...viewport, x: Math.round(viewport.x), y: Math.round(viewport.y) },
       { duration: 190 },
     );
   }, [layout, width, height, setViewport]);
   useEffect(() => {
+    if (!highlightedGroup) lastSurname.current = undefined;
     if (!viewportInitialized || !layout || !ready || !width || !height) return;
     const frame = requestAnimationFrame(() => {
+      if (highlightedGroup && lastSurname.current !== highlightedGroup.key) {
+        const points = highlightedGroup.people
+          .map((id) => layout.positions[id])
+          .filter(Boolean);
+        const bounds = cardBounds(points);
+        if (bounds) {
+          lastSurname.current = highlightedGroup.key;
+          lastFit.current = fitKey;
+          lastLocate.current = locateId;
+          const viewport = getViewportForBounds(
+            bounds,
+            width,
+            height,
+            minZoom,
+            getZoom(),
+            fitPadding,
+          );
+          const duration = window.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? 0
+            : 240;
+          if (
+            bounds.width * viewport.zoom > width ||
+            bounds.height * viewport.zoom > height
+          ) {
+            // For very scattered groups, avoid landing on empty space between cards.
+            const x = bounds.x + (bounds.width - CARD_WIDTH) / 2;
+            const y = bounds.y + (bounds.height - CARD_HEIGHT) / 2;
+            const nearest = points.reduce((best, point) =>
+              Math.hypot(point.x - x, point.y - y) <
+              Math.hypot(best.x - x, best.y - y)
+                ? point
+                : best,
+            );
+            void setCenter(
+              nearest.x + CARD_WIDTH / 2,
+              nearest.y + CARD_HEIGHT / 2,
+              { zoom: viewport.zoom, duration },
+            );
+          } else {
+            void setViewport(viewport, { duration });
+          }
+          return;
+        }
+      }
       if (lastFit.current !== fitKey) {
         lastFit.current = fitKey;
         const point = layout.positions[focus];
@@ -351,12 +417,14 @@ function PositionView({
   }, [
     fit,
     setCenter,
+    setViewport,
     getZoom,
     viewportInitialized,
     fitKey,
     focus,
     locateId,
     layout,
+    highlightedGroup,
     ready,
     width,
     height,
@@ -419,6 +487,7 @@ export function Tree({
   focusVersion,
   loading,
   surnameMap,
+  highlightedGroup,
   onSelect,
   onBranch,
 }: {
@@ -432,6 +501,7 @@ export function Tree({
   focusVersion: number;
   loading: boolean;
   surnameMap?: SurnameGroup[];
+  highlightedGroup?: SurnameGroup;
   onSelect: Card["data"]["onSelect"];
   onBranch: Card["data"]["onBranch"];
 }) {
@@ -511,6 +581,7 @@ export function Tree({
     const cards = graph.people.flatMap<Card>((person) => {
       const position = layout.positions[person.id];
       if (!position) return [];
+      const surname = surnames.get(person.id);
       const branch = blocked.includes(person.id)
         ? "closed"
         : graph.more.includes(person.id)
@@ -533,7 +604,12 @@ export function Tree({
             focused: person.id === focus,
             selected: person.id === selected,
             home: person.id === home,
-            surname: surnames.get(person.id),
+            surname,
+            surnameEmphasis:
+              highlightedGroup &&
+              (surname?.key === highlightedGroup.key
+                ? "highlighted"
+                : "dimmed"),
             branch,
             onSelect,
             onBranch,
@@ -553,6 +629,7 @@ export function Tree({
     onSelect,
     onBranch,
     surnameMap,
+    highlightedGroup,
   ]);
   const edges = useMemo(
     () =>
@@ -589,7 +666,7 @@ export function Tree({
         edges={edges}
         edgeTypes={edgeTypes}
         nodeTypes={nodeTypes}
-        minZoom={0.16}
+        minZoom={minZoom}
         maxZoom={2.4}
         nodesConnectable={false}
         nodesDraggable={false}
@@ -625,7 +702,11 @@ export function Tree({
           size={1}
         />
         {layout && surnameMap && (
-          <SurnameRegions groups={surnameMap} positions={layout.positions} />
+          <SurnameRegions
+            groups={surnameMap}
+            positions={layout.positions}
+            highlightedSurname={highlightedGroup?.key}
+          />
         )}
         {rows.length > 0 && <GenerationGuides rows={rows} />}
         {hasParentage && <EdgeHighlight id={highlightId} />}
@@ -634,6 +715,7 @@ export function Tree({
           focus={focus}
           locateId={locateId}
           layout={layout}
+          highlightedGroup={highlightedGroup}
           ready={!arranging && !loading}
         />
       </ReactFlow>

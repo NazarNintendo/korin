@@ -376,6 +376,71 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     (await focusCard.getAttribute("data-surname"))!,
   );
   await expect(page.locator(".surname-regions g[data-surname]")).toHaveCount(5);
+
+  const cardPositions = () =>
+    page
+      .locator(".react-flow__node-person")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => (node as HTMLElement).style.transform),
+      );
+  const positionsBefore = await cardPositions();
+  const legendGroup = page.getByRole("button", {
+    name: "Корольов",
+    exact: true,
+  });
+  const singleSurname = page.getByRole("button", {
+    name: "Синтетична",
+    exact: true,
+  });
+  await legendGroup.click();
+  await expect(legendGroup).toHaveAttribute("aria-pressed", "true");
+  await expect(surnameCard).toHaveAttribute(
+    "data-surname-emphasis",
+    "highlighted",
+  );
+  await expect(ancestorCard).toHaveAttribute(
+    "data-surname-emphasis",
+    "highlighted",
+  );
+  await expect(focusCard).toHaveCSS("opacity", "0.38");
+  await expect(
+    page.locator('.surname-region-world > [data-surname="корольов"]'),
+  ).toHaveAttribute("data-surname-emphasis", "highlighted");
+  await expect(
+    page.locator('.surname-region-world > [data-surname-emphasis="dimmed"]'),
+  ).toHaveCount(4);
+
+  await singleSurname.press("Enter");
+  await expect(legendGroup).toHaveAttribute("aria-pressed", "false");
+  await expect(singleSurname).toHaveAttribute("aria-pressed", "true");
+  const highlightedCard = page.locator(
+    '.person-card[data-surname-emphasis="highlighted"]',
+  );
+  await expect(highlightedCard).toContainText("Синтетична");
+  await expect
+    .poll(() =>
+      highlightedCard.evaluate((card) => {
+        const viewport = card.closest(".react-flow")!.getBoundingClientRect();
+        const bounds = card.getBoundingClientRect();
+        return Math.hypot(
+          bounds.x + bounds.width / 2 - viewport.x - viewport.width / 2,
+          bounds.y + bounds.height / 2 - viewport.y - viewport.height / 2,
+        );
+      }),
+    )
+    .toBeLessThan(35);
+  expect(await cardPositions()).toEqual(positionsBefore);
+  if (process.env.KORIN_E2E_SCREENSHOTS) {
+    await page.screenshot({
+      path: `${process.env.KORIN_E2E_SCREENSHOTS}/surname-highlight.png`,
+    });
+  }
+  await singleSurname.click();
+  await expect(singleSurname).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("[data-surname-emphasis]")).toHaveCount(0);
+  await expect(focusCard).toHaveCSS("opacity", "1");
+  expect(await cardPositions()).toEqual(positionsBefore);
+
   const withMap = await exportTree(page);
   if (process.env.KORIN_E2E_SCREENSHOTS) {
     await page.screenshot({

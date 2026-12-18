@@ -91,6 +91,7 @@ export function App() {
   const [depth, setDepth] = useState(DEFAULT_DEPTH);
   const [surnameMap, setSurnameMap] = useState(false);
   const [surnameSeed, setSurnameSeed] = useState<number>();
+  const [highlightedSurname, setHighlightedSurname] = useState<string>();
   const [blocked, setBlocked] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [revision, setRevision] = useState(0);
@@ -115,6 +116,9 @@ export function App() {
         ? surnameGroups(graph.value.people, focus, surnameSeed ?? 0)
         : undefined,
     [surnameMap, graph.value, focus, surnameSeed],
+  );
+  const highlightedGroup = groups?.find(
+    (group) => group.key === highlightedSurname,
   );
   const detail = useResource(selected, loadDetail, revision);
   const selectedPerson =
@@ -145,6 +149,7 @@ export function App() {
     setExpanded([]);
     setDepth(DEFAULT_DEPTH);
     setLocate(undefined);
+    setHighlightedSurname(undefined);
   }
 
   function selectCard(id: string) {
@@ -174,6 +179,7 @@ export function App() {
     setBlocked([]);
     setExpanded([]);
     setLocate(undefined);
+    setHighlightedSurname(undefined);
   }
 
   async function makeHome(id: string) {
@@ -348,6 +354,7 @@ export function App() {
                         );
                       }
                       setSurnameMap(!surnameMap);
+                      setHighlightedSurname(undefined);
                     }}
                   >
                     <MapIcon /> {t("Surname map", "Мапа прізвищ")}
@@ -396,14 +403,28 @@ export function App() {
               >
                 <h2>{t("Surnames", "Прізвища")}</h2>
                 {groups.length ? (
-                  <ul tabIndex={0}>
+                  <ul>
                     {groups.map((group) => (
                       <li key={group.key}>
-                        <i
-                          style={{ backgroundColor: group.color }}
-                          aria-hidden="true"
-                        />
-                        {group.name}
+                        <button
+                          className="surname-legend-button"
+                          type="button"
+                          aria-pressed={group.key === highlightedGroup?.key}
+                          onClick={() => {
+                            setLocate(undefined);
+                            setHighlightedSurname(
+                              group.key === highlightedGroup?.key
+                                ? undefined
+                                : group.key,
+                            );
+                          }}
+                        >
+                          <i
+                            style={{ backgroundColor: group.color }}
+                            aria-hidden="true"
+                          />
+                          {group.name}
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -417,7 +438,10 @@ export function App() {
                 )}
               </section>
             )}
-            <div className="canvas">
+            <div
+              className="canvas"
+              data-surname-highlight={highlightedGroup ? true : undefined}
+            >
               {graph.value && focus && (
                 <Tree
                   graph={graph.value}
@@ -430,6 +454,7 @@ export function App() {
                   focusVersion={focusVersion}
                   loading={graph.loading}
                   surnameMap={groups}
+                  highlightedGroup={highlightedGroup}
                   onBranch={toggleBranch}
                   onSelect={selectCard}
                 />

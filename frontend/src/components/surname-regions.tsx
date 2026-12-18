@@ -116,9 +116,11 @@ function territories(
 export function SurnameRegions({
   groups,
   positions,
+  highlightedSurname,
 }: {
   groups: SurnameGroup[];
   positions: Record<string, XYPosition>;
+  highlightedSurname?: string;
 }) {
   const id = useId();
   const [x, y, zoom] = useStore((state) => state.transform);
@@ -134,20 +136,31 @@ export function SurnameRegions({
       >
         {regions.map(({ key, color, path, bounds }, index) => {
           const outline = `${id}-${index}`;
+          const highlighted = key === highlightedSurname;
           return (
-            <g key={key} data-surname={key}>
+            <g
+              key={key}
+              data-surname={key}
+              data-surname-emphasis={
+                highlightedSurname && (highlighted ? "highlighted" : "dimmed")
+              }
+            >
               {/* Mask interior seams where a corridor overlaps the rounded card islands. */}
               <mask id={outline} maskUnits="userSpaceOnUse" {...bounds}>
                 <rect {...bounds} fill="white" />
                 <path d={path} fill="black" />
               </mask>
-              <path d={path} fill={color} fillOpacity={0.15} />
+              <path
+                d={path}
+                fill={color}
+                fillOpacity={highlighted ? 0.24 : 0.15}
+              />
               <path
                 d={path}
                 fill="none"
                 stroke={color}
-                strokeOpacity={0.78}
-                strokeWidth={3}
+                strokeOpacity={highlighted ? 1 : 0.78}
+                strokeWidth={highlighted ? 4 : 3}
                 mask={`url(#${outline})`}
               />
             </g>
