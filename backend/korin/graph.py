@@ -49,6 +49,41 @@ async def adjacent(tx: AsyncManagedTransaction, person_id: str) -> Graph:
     )
 
 
+def collapsible_branches(
+    focus: str,
+    depth: int,
+    neighbors: dict[str, set[str]],
+    origins: set[str],
+    blocked: set[str],
+    expanded: set[str],
+) -> list[UUID]:
+    """Find which branch cuts would hide someone, accounting for alternate paths."""
+
+    def hides_people(cut: str) -> bool:
+        seen = {focus}
+        frontier = seen
+        stopped = blocked | {cut}
+        for level in range(depth + len(expanded)):
+            allowed = frontier if level < depth else frontier & expanded
+            frontier = {
+                relative
+                for origin in allowed - stopped
+                for relative in neighbors[origin]
+            } - seen
+            if not frontier:
+                break
+            seen.update(frontier)
+            if len(seen) == len(neighbors):
+                return False
+        return len(seen) < len(neighbors)
+
+    return [
+        UUID(origin)
+        for origin in sorted(origins)
+        if neighbors[origin] and hides_people(origin)
+    ]
+
+
 async def neighborhood(
     tx: AsyncManagedTransaction,
     focus: str,
@@ -71,7 +106,7 @@ async def neighborhood(
             break
         expanded_from.update(origins)
         capacity = LIMIT - len(visible)
-        neighbors = await rows(
+        neighbor_rows = await rows(
             tx,
             f"MATCH (origin:Person) WHERE origin.id IN $origins MATCH {PATHS[view]} "
             "WHERE NOT next.id IN $visible "
@@ -80,9 +115,9 @@ async def neighborhood(
             visible=sorted(visible),
             limit=capacity + 1,
         )
-        frontier = {row["id"] for row in neighbors[:capacity]}
+        frontier = {row["id"] for row in neighbor_rows[:capacity]}
         visible.update(frontier)
-        if len(neighbors) > capacity:
+        if len(neighbor_rows) > capacity:
             limited = True
             break
     edge_type = "PARENT_OF|PARTNER_OF" if view == View.extended else "PARENT_OF"
@@ -107,13 +142,22 @@ async def neighborhood(
     people_in_view = [person_row(row) for row in people]
     relationships = [relationship_row(row) for row in edges]
     parents: dict[UUID, list[UUID]] = {person.id: [] for person in people_in_view}
+    neighbors: dict[str, set[str]] = {person_id: set() for person_id in ids}
     for relationship in relationships:
         if relationship.details.type == "parent":
             parents[relationship.target].append(relationship.source)
+        source, target = str(relationship.source), str(relationship.target)
+        if view != View.ancestors:
+            neighbors[source].add(target)
+        if view != View.descendants:
+            neighbors[target].add(source)
     return TreeGraph(
         people=people_in_view,
         relationships=relationships,
         more=[row["id"] for row in more],
         limited=limited,
         generations=generation_count(parents),
+        collapsible=collapsible_branches(
+            focus, depth, neighbors, expanded_from, blocked, expanded
+        ),
     )

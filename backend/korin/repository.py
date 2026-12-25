@@ -139,6 +139,9 @@ async def checked_edge_properties(
         ]
         properties.update(dates)
         properties.update(flatten_date("end", details.end))
+        properties["ended_without_date"] = (
+            details.end.qualifier == "unknown" and details.ended_without_date
+        )
     if duplicates:
         raise ArchiveError(409, "This relationship is already recorded.")
     return properties

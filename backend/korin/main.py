@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from typing import Annotated
 from uuid import UUID
 
+import boto3
+from botocore.config import Config
 from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from neo4j import AsyncGraphDatabase
 from neo4j.exceptions import ServiceUnavailable, SessionExpired
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .graph import adjacent, archive_stats, neighborhood
@@ -30,6 +33,7 @@ from .models import (
     TreeGraph,
     View,
 )
+from .photos import MAX_PHOTO_BYTES, Photos, validate_photo
 from .repository import Repository, get_person, insert_relationship
 from .storage import ArchiveError
 
@@ -45,7 +49,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await driver.verify_connectivity()
         await migrate(driver, database)
         app.state.repository = Repository(driver, database)
-        yield
+        endpoint = os.environ.get("KORIN_S3_ENDPOINT")
+        app.state.photos = None
+        if endpoint:
+            with closing(
+                boto3.client(
+                    "s3",
+                    endpoint_url=endpoint,
+                    aws_access_key_id=os.environ["RUSTFS_ACCESS_KEY"],
+                    aws_secret_access_key=os.environ["RUSTFS_SECRET_KEY"],
+                    region_name="us-east-1",
+                    config=Config(
+                        s3={"addressing_style": "path"},
+                        connect_timeout=3,
+                        read_timeout=5,
+                        retries={"total_max_attempts": 2},
+                    ),
+                )
+            ) as client:
+                app.state.photos = Photos(client)
+                yield
+        else:
+            yield
 
 
 def repository(request: Request) -> Repository:
@@ -137,6 +162,33 @@ async def edit_person(person_id: UUID, fields: PersonFields, repo: Repo) -> Pers
     return await repo.update_person(str(person_id), fields)
 
 
+@app.get("/api/people/{person_id}/photo")
+async def photo(person_id: UUID, request: Request) -> Response:
+    photos: Photos | None = request.app.state.photos
+    data = await run_in_threadpool(photos.read, str(person_id)) if photos else None
+    if data is None:
+        return Response(status_code=204)
+    return Response(data, media_type="image/jpeg")
+
+
+@app.put("/api/people/{person_id}/photo", status_code=204)
+async def replace_photo(person_id: UUID, request: Request, repo: Repo) -> Response:
+    photos: Photos | None = request.app.state.photos
+    if photos is None:
+        raise ArchiveError(503, "Photo storage is temporarily unavailable.")
+    if request.headers.get("content-type") != "image/jpeg":
+        raise ArchiveError(415, "Upload a cropped 512 × 512 JPEG.")
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > MAX_PHOTO_BYTES:
+            raise ArchiveError(413, "The cropped photo exceeds 1 MB.")
+        payload.extend(chunk)
+    data = await run_in_threadpool(validate_photo, bytes(payload))
+    await repo.write(get_person, str(person_id))
+    await run_in_threadpool(photos.replace, str(person_id), data)
+    return Response(status_code=204)
+
+
 @app.get("/api/people/{person_id}/relationships")
 async def relationships(person_id: UUID, repo: Repo) -> Graph:
     return await repo.read(adjacent, str(person_id))
@@ -179,7 +231,7 @@ async def graph(
     person_id: UUID,
     repo: Repo,
     view: View = View.extended,
-    depth: Annotated[int, Query(ge=1, le=8)] = 2,
+    depth: Annotated[int, Query(ge=1, le=20)] = 2,
     blocked: Annotated[list[UUID] | None, Query(max_length=180)] = None,
     expanded: Annotated[list[UUID] | None, Query(max_length=180)] = None,
 ) -> TreeGraph:

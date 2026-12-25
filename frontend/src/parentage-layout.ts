@@ -1,16 +1,31 @@
-import type { Node, XYPosition } from "@xyflow/react";
+import { Position, type Node, type XYPosition } from "@xyflow/react";
 import type { RoutedEdge } from "./line-bridges";
 
-type Link = { id: string; source: string; target: string };
+type Link = {
+  id: string;
+  source: string;
+  target: string;
+  details?: { kind?: string };
+};
 type Interval = [number, number];
 type Lane = { gap: number; band: "parents" | "children"; index: number };
 type Family = {
+  adoptive: boolean;
   parents: string[];
   children: string[];
   firstLinks: Map<string, Link>;
 };
 
 const junctionRadius = 3;
+export const junctionHandles: NonNullable<Node["handles"]> = [
+  { type: "target", position: Position.Top, x: junctionRadius, y: 0 },
+  {
+    type: "source",
+    position: Position.Bottom,
+    x: junctionRadius,
+    y: 2 * junctionRadius,
+  },
+];
 const spacing = 14;
 const endClearance = 18;
 
@@ -39,12 +54,13 @@ function parentEdge(
   source: string,
   target: string,
   path: string,
+  adoptive: boolean,
 ): RoutedEdge {
   return {
     id,
     source,
     target,
-    data: { path },
+    data: { path, adoptive },
     type: "parentage",
     selectable: false,
     focusable: false,
@@ -53,7 +69,8 @@ function parentEdge(
       fill: "none",
       stroke: "var(--parentage)",
       strokeWidth: 1.7,
-      strokeLinecap: "round",
+      strokeDasharray: adoptive ? "var(--relationship-dashes)" : undefined,
+      strokeLinecap: adoptive ? "butt" : "round",
       strokeLinejoin: "round",
     },
   };
@@ -78,22 +95,32 @@ export function routeParentage(
   );
   const columns = rows.map((): number[] => []);
   for (const [id, row] of rowOf) columns[row].push(positions[id].x);
-  const center = (id: string) => positions[id].x + cardWidth / 2;
+  const center = (id: string, adoptive: boolean) =>
+    positions[id].x + cardWidth / 2 + (adoptive ? 12 : 0);
   const families = new Map<string, Family>();
-  const childColumns = rows.map(() => new Map<string, number>());
+  const childColumns = rows.map((): [string, number][] => []);
   for (const [child, links] of parentsByChild) {
-    const parents = [...new Set(links.map(({ source }) => source))].sort();
     const row = rowOf.get(child)!;
-    childColumns[row].set(child, center(child));
-    const key = `${parents.join("/")}/row/${row}`;
-    const family = families.get(key) ?? {
-      parents,
-      children: [],
-      firstLinks: new Map<string, Link>(),
-    };
-    family.children.push(child);
-    family.firstLinks.set(child, links[0]);
-    families.set(key, family);
+    // Only links of the same kind share a junction. Mixed parentage enters
+    // the child on separate stems so each line identifies its own parent.
+    for (const adoptive of [false, true]) {
+      const matching = links.filter(
+        (link) => (link.details?.kind === "adoptive") === adoptive,
+      );
+      if (!matching.length) continue;
+      const parents = [...new Set(matching.map(({ source }) => source))].sort();
+      childColumns[row].push([child, center(child, adoptive)]);
+      const key = `${parents.join("/")}/row/${row}/${adoptive}`;
+      const family = families.get(key) ?? {
+        adoptive,
+        parents,
+        children: [],
+        firstLinks: new Map<string, Link>(),
+      };
+      family.children.push(child);
+      family.firstLinks.set(child, matching[0]);
+      families.set(key, family);
+    }
   }
 
   const gaps = rows.slice(1).map(() => ({
@@ -147,12 +174,13 @@ export function routeParentage(
   }
 
   const plans = [...families.values()].map(
-    ({ parents, children, firstLinks }) => {
+    ({ adoptive, parents, children, firstLinks }) => {
+      const port = (id: string) => center(id, adoptive);
       const childRow = rowOf.get(children[0])!;
       const gap = childRow - 1;
-      const parentCenters = parents.map(center);
+      const parentCenters = parents.map(port);
       const [leftParent, rightParent] = span(parentCenters);
-      const onlyChildX = center(children[0]);
+      const onlyChildX = port(children[0]);
       const preferredX =
         children.length === 1 &&
         onlyChildX >= leftParent &&
@@ -165,19 +193,20 @@ export function routeParentage(
         : preferredX;
       const inputs = parents.map((parent) => {
         const sourceRow = rowOf.get(parent)!;
-        const startX = center(parent);
-        if (sourceRow === gap) return { parent, x: startX };
+        const startX = port(parent);
+        if (sourceRow === gap) return { parent, x: startX, startX };
         const x = clearColumn(jointX, sourceRow + 1, childRow);
         return {
           parent,
           x,
+          startX,
           exit: reserve(sourceRow, "parents", span([startX, x])),
         };
       });
       const parentSpan = span([jointX, ...inputs.map(({ x }) => x)]);
       const childSpan = span([
         jointX,
-        ...children.map(center),
+        ...children.map(port),
         ...(!multi ? inputs.map(({ x }) => x) : []),
       ]);
       const parentLane = multi
@@ -185,6 +214,7 @@ export function routeParentage(
         : undefined;
       const childLane = reserve(gap, "children", childSpan);
       return {
+        adoptive,
         parents,
         children,
         firstLinks,
@@ -220,8 +250,7 @@ export function routeParentage(
           (gaps[gap].children.length - 1 - index) * spacing;
   }
   function stem(input: (typeof plans)[number]["inputs"][number], endY: number) {
-    const { parent, x, exit } = input;
-    const startX = center(parent);
+    const { parent, x, exit, startX } = input;
     const startY = positions[parent].y + cardHeight;
     if (!exit) return line(x, startY, x, endY);
     const turnY = laneY(exit);
@@ -232,6 +261,7 @@ export function routeParentage(
   const junctions: Node[] = [];
   for (const plan of plans) {
     const {
+      adoptive,
       parents,
       children,
       firstLinks,
@@ -245,7 +275,12 @@ export function routeParentage(
     const bottomY = laneY(childLane);
     const lowerBar = line(childSpan[0], bottomY, childSpan[1], bottomY);
     const childStem = (id: string) =>
-      line(center(id), bottomY, center(id), positions[id].y);
+      line(
+        center(id, adoptive),
+        bottomY,
+        center(id, adoptive),
+        positions[id].y,
+      );
     if (!parentLane) {
       children.forEach((child, index) => {
         const path = index === 0 ? stem(inputs[0], bottomY) + lowerBar : "";
@@ -255,6 +290,7 @@ export function routeParentage(
             parents[0],
             child,
             path + childStem(child),
+            adoptive,
           ),
         );
       });
@@ -262,7 +298,7 @@ export function routeParentage(
     }
     const topY = laneY(parentLane);
     const jointY = (topY + bottomY) / 2;
-    const base = `junction/${parents.join("/")}`;
+    const base = `junction/${parents.join("/")}${adoptive ? "/adoptive" : ""}`;
     const id = junctions.some((node) => node.id === base)
       ? `${base}/row/${childLane.gap + 1}`
       : base;
@@ -273,6 +309,7 @@ export function routeParentage(
       position: { x: jointX - junctionRadius, y: jointY - junctionRadius },
       width: 2 * junctionRadius,
       height: 2 * junctionRadius,
+      handles: junctionHandles,
       selectable: false,
       focusable: false,
       draggable: false,
@@ -290,6 +327,7 @@ export function routeParentage(
           input.parent,
           id,
           stem(input, topY) + (index === 0 ? upper : ""),
+          adoptive,
         ),
       );
     });
@@ -300,6 +338,7 @@ export function routeParentage(
           id,
           child,
           childStem(child) + (index === 0 ? lower : ""),
+          adoptive,
         ),
       );
     });

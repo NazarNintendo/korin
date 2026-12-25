@@ -21,6 +21,27 @@ async function exportTree(page: Page) {
   };
 }
 
+async function observeEdgeCount(page: Page) {
+  const observation = await page.locator(".canvas").evaluateHandle((canvas) => {
+    const count = () =>
+      canvas.querySelectorAll(".react-flow__edge-path").length;
+    let minimum = count();
+    const observer = new MutationObserver(() => {
+      minimum = Math.min(minimum, count());
+    });
+    observer.observe(canvas, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      return minimum;
+    };
+  });
+  return async () => {
+    const minimum = await observation.evaluate((finish) => finish());
+    await observation.dispose();
+    return minimum;
+  };
+}
+
 test("build and correct a family from the tree", async ({ page, request }) => {
   test.skip(
     !process.env.KORIN_E2E_URL,
@@ -88,6 +109,23 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(month).toHaveValue("04");
   await expect(year).toBeFocused();
   await expect(year).toHaveValue("1985");
+  const mapsURL = "https://www.google.com/maps";
+  const mapsLink = dialog.getByRole("link", { name: "Open Google Maps" });
+  const coordinates = dialog.getByLabel("Latitude, longitude");
+  const placeName = dialog.getByLabel("Place name");
+  const copyHint = /click the coordinates to copy them, then paste them here/;
+  await expect(coordinates).toHaveAccessibleDescription(copyHint);
+  await page
+    .context()
+    .route(mapsURL, (route) => route.fulfill({ body: "Maps" }));
+  const newTab = page.waitForEvent("popup");
+  await mapsLink.click();
+  const maps = await newTab;
+  await expect(maps).toHaveURL(mapsURL);
+  await maps.close();
+  await expect(dialog).toBeVisible();
+  await placeName.fill("Lviv");
+  await coordinates.fill("49.83498, 24.02999");
   if (process.env.KORIN_E2E_SCREENSHOTS) {
     await dialog.screenshot({
       path: `${process.env.KORIN_E2E_SCREENSHOTS}/add-person-desktop.png`,
@@ -119,6 +157,157 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   ).json();
   expect(homePerson.sex).toBe("male");
   expect(homePerson.birth.start).toEqual({ year: 1985, month: 4, day: 5 });
+  expect(homePerson.birthplace).toEqual({
+    name: "Lviv",
+    latitude: 49.83498,
+    longitude: 24.02999,
+  });
+
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(mapsLink).toHaveAttribute("href", mapsURL);
+  await expect(mapsLink).toHaveAttribute("target", "_blank");
+  await expect(coordinates).toHaveAccessibleDescription(copyHint);
+  await expect(placeName).toHaveValue("Lviv");
+  await expect(coordinates).toHaveValue("49.83498, 24.02999");
+  const storedCoordinates = "49.8397, 24.0297";
+  await placeName.fill("Example birthplace");
+  await coordinates.fill(storedCoordinates);
+  if (process.env.KORIN_E2E_SCREENSHOTS) {
+    await dialog.getByRole("group", { name: "Birthplace" }).screenshot({
+      path: `${process.env.KORIN_E2E_SCREENSHOTS}/birthplace-fields.png`,
+    });
+  }
+  await dialog
+    .getByLabel("Biography (Markdown)")
+    .fill("Grew up near a **river**.");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: "Person details" });
+  await expect(inspector.getByText("Example birthplace")).toBeVisible();
+  await expect(inspector.locator(".identity-birthplace")).toContainText(
+    "Example birthplace",
+  );
+  await expect(inspector.getByText(storedCoordinates)).toBeVisible();
+  await expect(inspector.locator(".biography-markdown strong")).toHaveText(
+    "river",
+  );
+
+  const photoUrl = `/api/people/${home.id}/photo`;
+  const cardPhoto = page.locator(".person-card .person-photo");
+  const sidebarPhoto = inspector.locator(".person-photo");
+  async function upload(label: string, color: string, rotate = false) {
+    const previous = await inspector
+      .locator(".card-portrait")
+      .getAttribute("src");
+    const dataUrl = await page.evaluate((fill) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 768;
+      canvas.height = 512;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, 768, 512);
+      context.fillStyle = fill;
+      context.fillRect(230, 0, 308, 256);
+      context.fillStyle = "#e6ac2c";
+      context.fillRect(230, 256, 308, 256);
+      return canvas.toDataURL("image/png");
+    }, color);
+    await inspector.getByRole("button", { name: label, exact: true }).click();
+    await dialog.getByLabel("Photo file").setInputFiles({
+      name: "synthetic-photo.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(dataUrl.split(",")[1], "base64"),
+    });
+    const zoom = dialog.getByRole("slider", { name: "Zoom" });
+    await expect(dialog.locator(".crop-guides")).toBeVisible();
+    if (process.env.KORIN_E2E_SCREENSHOTS && label === "Add photo") {
+      await expect(zoom).toBeEnabled();
+      await dialog.screenshot({
+        path: `${process.env.KORIN_E2E_SCREENSHOTS}/profile-photo-crop.png`,
+      });
+    }
+    await zoom.press("End");
+    if (rotate) {
+      const rotation = dialog.getByRole("slider", { name: "Rotation" });
+      const angle = dialog.getByRole("spinbutton", {
+        name: "Rotation angle in degrees",
+      });
+      await rotation.press("ArrowRight");
+      await expect(angle).toHaveValue("0.1");
+      await angle.fill("31.5");
+      await angle.press("Enter");
+      await expect(rotation).toHaveValue("31.5");
+      await dialog.getByRole("button", { name: "Rotate left 90°" }).click();
+      await expect(angle).toHaveValue("-58.5");
+      await dialog
+        .getByRole("button", { name: "Rotate right 90°" })
+        .press("Enter");
+      await expect(angle).toHaveValue("31.5");
+    }
+    await dialog
+      .getByRole("button", { name: "Save photo", exact: true })
+      .click();
+    await expect(dialog).toBeHidden();
+    await expect(sidebarPhoto).toHaveJSProperty("naturalWidth", 512);
+    await expect(sidebarPhoto).toHaveJSProperty("naturalHeight", 512);
+    await expect(cardPhoto).toHaveJSProperty("naturalWidth", 512);
+    const current = await sidebarPhoto.getAttribute("src");
+    expect(current === previous).toBe(false);
+    expect((await cardPhoto.getAttribute("src")) === current).toBe(true);
+    const stored = await request.get(photoUrl);
+    expect(stored.headers()["content-type"]).toBe("image/jpeg");
+    return stored.body();
+  }
+  const firstPhoto = await upload("Add photo", "#882211");
+  const secondPhoto = await upload("Change photo", "#226644", true);
+  expect(secondPhoto.equals(firstPhoto)).toBe(false);
+  const rotatedColors = await page.evaluate(async (encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0));
+    const bitmap = await createImageBitmap(
+      new Blob([bytes], { type: "image/jpeg" }),
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    // Bracket the 31.5° color boundary on each side and check an outer corner.
+    const points = [
+      [96, 147],
+      [96, 169],
+      [416, 343],
+      [416, 365],
+      [24, 24],
+    ];
+    return points.map(([x, y]) => {
+      const [red, green] = context.getImageData(x, y, 1, 1).data;
+      return red - green > 40 ? "gold" : green - red > 40 ? "green" : "other";
+    });
+  }, secondPhoto.toString("base64"));
+  expect(rotatedColors).toEqual(["green", "gold", "green", "gold", "green"]);
+  const displayedPhoto = await sidebarPhoto.getAttribute("src");
+  const viewPhoto = inspector.getByRole("button", { name: /^View photo of / });
+  await viewPhoto.click();
+  const fullPhoto = dialog.getByRole("img", { name: /^Photo of / });
+  await expect(fullPhoto).toBeVisible();
+  await expect(fullPhoto).toHaveJSProperty("naturalWidth", 512);
+  expect((await fullPhoto.getAttribute("src")) === displayedPhoto).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(viewPhoto).toBeFocused();
+  const rejected = await request.put(photoUrl, {
+    headers: { "Content-Type": "image/jpeg" },
+    data: Buffer.from("invalid image"),
+  });
+  expect(rejected.status()).toBe(422);
+  expect((await (await request.get(photoUrl)).body()).equals(secondPhoto)).toBe(
+    true,
+  );
+  await page.reload();
+  await expect(sidebarPhoto).toHaveJSProperty("naturalWidth", 512);
+  await expect(cardPhoto).toHaveJSProperty("naturalWidth", 512);
+  await expect(inspector.locator(".biography-markdown strong")).toHaveText(
+    "river",
+  );
 
   await page.getByRole("button", { name: "Add partner", exact: true }).click();
   await dialog.getByLabel("Given name", { exact: true }).fill("Соломія");
@@ -139,6 +328,33 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     /middle-aged-female[-.]/,
   );
   await expect(partnerCard.locator(".card-age")).toHaveCount(0);
+  const edge = (label: string) =>
+    page.locator(`.react-flow__edge[aria-label="${label}"]`);
+  const activeMarriage = edge("Marriage");
+  await expect(activeMarriage.locator(".react-flow__edge-path")).toHaveCSS(
+    "stroke-dasharray",
+    "none",
+  );
+  await expect(activeMarriage.locator(".lucide-heart-off")).toHaveCount(0);
+  await partnerCard.click();
+  const actions = inspector.locator(".inspector-actions button");
+  await expect(actions).toHaveText(["Edit", "Focus", "Make home"]);
+  expect(
+    await actions.evaluateAll(
+      (buttons) =>
+        new Set(buttons.map((button) => button.getBoundingClientRect().top))
+          .size,
+    ),
+  ).toBe(1);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await inspector
+    .getByRole("button", { name: "Edit spouse link to Соломія Умовна" })
+    .click();
+  await dialog
+    .getByRole("checkbox", { name: "Union ended, date unknown" })
+    .check();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
   const unrelatedMan = await request.post("/api/people", {
     data: { given_name: "Семен", surname: "Умовна", sex: "male" },
   });
@@ -174,6 +390,9 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(parentRole).not.toBeEditable();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
+  const treeEdges = page.locator(".react-flow__edge-path");
+  await expect(treeEdges).toHaveCount(1);
+  const edgesWhileAdding = await observeEdgeCount(page);
   await page.getByRole("button", { name: "Add child", exact: true }).click();
   await dialog.getByLabel("Given name", { exact: true }).fill("Леся");
   await dialog.getByLabel("Surname", { exact: true }).fill("Синтетична");
@@ -189,6 +408,13 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(
     page.getByRole("heading", { name: "Леся Синтетична" }),
   ).toBeVisible();
+  await expect(treeEdges).toHaveCount(4);
+  expect
+    .soft(
+      await edgesWhileAdding(),
+      "The existing edge stays visible while adding a child",
+    )
+    .toBe(1);
 
   const relatives: Graph = await (
     await request.get(`/api/people/${home.id}/relationships`)
@@ -278,7 +504,9 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(ancestorCard.locator(".lucide-skull")).toHaveCount(1);
   await expect(ancestorCard.locator(".initials")).toBeVisible();
   await expect(ancestorCard.locator(".card-age")).toHaveCount(0);
-  await page.getByRole("button", { name: "Edit person", exact: true }).click();
+  await expect(treeEdges).toHaveCount(5);
+  const edgesWhileEditing = await observeEdgeCount(page);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(radio("Deceased")).toBeChecked();
   await page.setViewportSize({ width: 375, height: 640 });
   const togglePositions = await dialog
@@ -310,6 +538,10 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(ancestorCard.locator(".card-age")).toHaveText("(≈70)");
   await expect(inspectorIdentity.locator(".card-age")).toHaveText("(≈70)");
   await expect(ancestorCard.locator(".initials")).toBeVisible();
+  expect(
+    await edgesWhileEditing(),
+    "All edges stay visible while editing a person",
+  ).toBe(5);
   const shared = await request.post("/api/relationships", {
     data: {
       source: ancestor.id,
@@ -350,11 +582,84 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     },
   });
   expect(adopted.status()).toBe(201);
+  const ancestorPhoto = await request.put(`/api/people/${ancestor.id}/photo`, {
+    headers: { "Content-Type": "image/jpeg" },
+    data: secondPhoto,
+  });
+  expect(ancestorPhoto.status()).toBe(204);
 
   await page.reload();
   await expect(page.locator(".person-card")).toHaveCount(6);
-  await expect(page.locator(".junction")).toHaveCount(2);
+  await expect(page.locator(".junction")).toHaveCount(1);
+  const homeCard = page.locator('.person-card[data-focus="true"]');
+  await expect(homeCard.locator(".person-photo")).toHaveCSS("filter", "none");
+  await expect(ancestorCard.locator(".person-photo")).toHaveCSS(
+    "filter",
+    "grayscale(1)",
+  );
+  await ancestorCard.locator(".person-hit").click();
+  await expect(viewPhoto).toHaveAccessibleName(/Петро Іванович/);
+  await expect(sidebarPhoto).toHaveCSS("filter", "none");
+  await viewPhoto.click();
+  await expect(fullPhoto).toHaveCSS("filter", "none");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await homeCard.locator(".person-hit").click();
+  const adoptedPath = edge("Adoptive parentage").locator(
+    ".react-flow__edge-path",
+  );
+  const parentagePath = edge("Parentage")
+    .locator(".react-flow__edge-path")
+    .first();
+  await expect(adoptedPath).toHaveCSS("stroke-dasharray", "5px, 5px");
+  await expect(adoptedPath).toHaveCSS(
+    "stroke",
+    await parentagePath.evaluate((path) => getComputedStyle(path).stroke),
+  );
+  const endedMarriage = edge("Marriage · Ended union");
+  await expect(endedMarriage.locator(".react-flow__edge-path")).toHaveCSS(
+    "stroke-dasharray",
+    "none",
+  );
+  await expect(endedMarriage.locator(".lucide-heart-off")).toHaveCount(1);
+  const activePartnership = edge("Partnership");
+  await expect(activePartnership.locator(".react-flow__edge-path")).toHaveCSS(
+    "stroke-dasharray",
+    "5px, 5px",
+  );
+  await expect(activePartnership.locator(".lucide-heart-off")).toHaveCount(0);
+  await inspector
+    .getByRole("button", { name: /^Edit partner link to Автентифікаційна/ })
+    .click();
+  await dialog
+    .getByRole("checkbox", { name: "Union ended, date unknown" })
+    .check();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const endedPartnership = edge("Partnership · Ended union");
+  await expect(endedPartnership.locator(".react-flow__edge-path")).toHaveCSS(
+    "stroke-dasharray",
+    "5px, 5px",
+  );
+  await expect(endedPartnership.locator(".lucide-heart-off")).toHaveCount(1);
+  const relationshipLegend = page.getByRole("group", {
+    name: "Relationship legend",
+  });
+  await expect(
+    relationshipLegend
+      .getByRole("list", { name: "Parentage" })
+      .getByRole("listitem"),
+  ).toHaveText(["Biological", "Adoptive"]);
+  await expect(
+    relationshipLegend
+      .getByRole("list", { name: "Unions" })
+      .getByRole("listitem"),
+  ).toHaveText(["Marriage", "Partnership"]);
   await expect(page.getByRole("heading", { name: /Олексій/ })).toBeVisible();
+  if (process.env.KORIN_E2E_SCREENSHOTS) {
+    await page.screenshot({
+      path: `${process.env.KORIN_E2E_SCREENSHOTS}/profile-and-relationships.png`,
+    });
+  }
   const map = page.getByRole("button", { name: "Surname map", exact: true });
   await expect(map).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator(".surname-legend")).toHaveCount(0);
@@ -595,6 +900,7 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     .getByRole("button", { name: "Extended family", exact: true })
     .click();
   await expect(page.locator(".person-card")).toHaveCount(6);
+  await expect(ancestorCard.locator(".branch-toggle")).toHaveCount(0);
   await page.getByRole("button", { name: "Add generation" }).click();
   await expect(page.getByText("3 generations")).toBeVisible();
   await page
@@ -603,6 +909,12 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     })
     .click();
   await expect(page.locator(".person-card")).toHaveCount(1);
+  const reopenBranch = page.getByRole("button", {
+    name: "Expand branch for Олексій Миколайович Навчальний-Лук’яненко (collapsed)",
+    exact: true,
+  });
+  await expect(reopenBranch).toHaveAttribute("title", /\(collapsed\)$/);
+  await expect(reopenBranch).toHaveText("");
   await expect(stats).toHaveText(["1 / 8", "1 / 3"]);
   await expect(
     page.getByRole("button", { name: "Download PNG", exact: true }),
@@ -723,11 +1035,7 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   );
   expect(lettering.similarity).toBeGreaterThan(0.84);
   expect(Math.abs(lettering.coverage - 1)).toBeLessThan(0.1);
-  await page
-    .getByRole("button", {
-      name: "Expand branch for Олексій Миколайович Навчальний-Лук’яненко",
-    })
-    .click();
+  await reopenBranch.click();
   await expect(page.locator(".person-card")).toHaveCount(6);
 
   await page

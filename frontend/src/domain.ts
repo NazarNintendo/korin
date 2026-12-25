@@ -14,6 +14,14 @@ export type DateValue = {
 
 export type Sex = "male" | "female";
 
+export type Birthplace = {
+  name: string;
+  latitude: number;
+  longitude: number;
+};
+
+export const biographyLimit = 12000;
+
 export type PersonFields = {
   sex: Sex;
   given_name: string | null;
@@ -22,6 +30,8 @@ export type PersonFields = {
   birth_surname: string | null;
   aliases: string[];
   birth: DateValue;
+  birthplace: Birthplace | null;
+  biography: string | null;
   death: DateValue;
   life_status: "living" | "deceased" | "unknown";
 };
@@ -39,6 +49,7 @@ export type PartnerDetails = {
   kind: "unspecified" | "marriage" | "partnership";
   start: DateValue;
   end: DateValue;
+  ended_without_date: boolean;
 };
 
 export type Details = ParentDetails | PartnerDetails;
@@ -55,7 +66,7 @@ export type Graph = {
   more: string[];
   limited: boolean;
 };
-export type TreeGraph = Graph & { generations: number };
+export type TreeGraph = Graph & { generations: number; collapsible: string[] };
 export type ArchiveStats = { people: number; generations: number };
 export type RelativeAction =
   | "father"
@@ -85,6 +96,7 @@ export const partnerDetails: PartnerDetails = {
   kind: "unspecified",
   start: unknownDate,
   end: unknownDate,
+  ended_without_date: false,
 };
 export const emptyPerson: PersonFields = {
   sex: "male",
@@ -94,9 +106,15 @@ export const emptyPerson: PersonFields = {
   birth_surname: null,
   aliases: [],
   birth: unknownDate,
+  birthplace: null,
+  biography: null,
   death: unknownDate,
   life_status: "unknown",
 };
+
+export function unionHasEnded(details: PartnerDetails): boolean {
+  return details.ended_without_date || details.end.qualifier !== "unknown";
+}
 
 export function parentRole(sex: Sex) {
   return sex === "female" ? "mother" : "father";

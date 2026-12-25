@@ -18,6 +18,7 @@
   --grid: #483c4a;
   --parentage: #ad9ab8;
   --partnership: #ce986c;
+  --relationship-dashes: 5 5;
   --danger: #f5baa8;
   --danger-surface: #4a2c2c;
   --danger-line: #916057;
@@ -588,7 +589,9 @@ button svg {
   right: 24px;
   z-index: 2;
   display: grid;
-  gap: 3px;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  gap: 3px 12px;
+  max-width: calc(100% - 48px);
   padding: 7px 10px;
   border-radius: 5px;
   background: var(--canvas);
@@ -596,17 +599,40 @@ button svg {
   color: var(--muted);
   pointer-events: none;
 }
-.canvas-legend span {
+.canvas-legend ul {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.canvas-legend li {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.canvas-legend i {
-  width: 29px;
-  border-top: 2px solid var(--parentage);
+.canvas-legend li > svg {
+  width: 36px;
+  height: 14px;
+  flex: none;
 }
-.canvas-legend span + span i {
-  border-top: 2px dashed var(--partnership);
+.canvas-legend li > svg > path {
+  fill: none;
+  stroke: var(--partnership);
+  stroke-width: 1.7;
+}
+.canvas-legend :is(.legend-partnership, .legend-adoptive) {
+  stroke-dasharray: var(--relationship-dashes);
+}
+.canvas-legend :is(.legend-parentage, .legend-adoptive) {
+  stroke: var(--parentage);
+}
+.union-ended {
+  color: var(--partnership);
+}
+.union-ended rect {
+  fill: var(--canvas);
 }
 .canvas-message,
 .empty-state {
@@ -733,6 +759,9 @@ button svg {
   background: #be9b86;
   object-fit: cover;
 }
+.person-card[data-life="deceased"] .person-photo {
+  filter: grayscale(1);
+}
 .initials {
   display: grid;
   place-items: center;
@@ -800,19 +829,41 @@ button svg {
 }
 .branch-toggle {
   position: absolute;
-  right: -9px;
-  bottom: -9px;
+  right: 8px;
+  bottom: -13px;
   z-index: 1;
-  border-radius: 50%;
+  border-radius: 999px;
   color: var(--ink);
-  width: 23px;
-  min-width: 23px;
-  min-height: 23px;
   box-shadow: 0 2px 3px var(--shadow);
 }
+.branch-toggle.button-icon {
+  width: 27px;
+  min-width: 27px;
+  min-height: 27px;
+}
+.branch-toggle[aria-expanded="false"] {
+  border-color: #9d6a42;
+  background: var(--gold);
+  color: var(--card-ink);
+}
+.branch-toggle[aria-expanded="false"]:hover:not(:disabled) {
+  background: #f8d4aa;
+}
+.canvas:not(.tree-export)
+  .person-card:is([data-branch="closed"], [data-branch="more"])::after {
+  content: "";
+  position: absolute;
+  inset-inline: -1px;
+  bottom: -1px;
+  height: 12px;
+  border-bottom: 4px solid #a36d47;
+  border-radius: 0 0 12px 12px;
+  pointer-events: none;
+}
 .branch-toggle svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.5;
 }
 .react-flow__handle {
   opacity: 0;
@@ -873,12 +924,54 @@ button svg {
   align-items: flex-start;
 }
 .identity .initials {
-  width: 53px;
-  height: 53px;
+  width: 60px;
+  height: 60px;
   font-size: 20px;
 }
 .identity .card-identity {
   gap: 5px;
+}
+.profile-portrait {
+  position: relative;
+  flex: none;
+}
+.photo-view-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+.photo-view-button:not(:disabled) {
+  cursor: zoom-in;
+}
+.photo-view-button img {
+  display: block;
+}
+.photo-edit-button {
+  position: absolute;
+  top: 54px;
+  left: 56px;
+  width: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--outline);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.photo-edit-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.profile-portrait svg {
+  width: 14px;
+  height: 14px;
+}
+.photo-unavailable {
+  display: block;
+  max-width: 75px;
+  font-size: 12px;
+  color: var(--muted);
 }
 .identity h2 {
   font-size: clamp(21px, 2.15vw, 32px);
@@ -905,15 +998,81 @@ button svg {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.identity-birthplace {
+  margin-top: 7px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.identity-birthplace dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.identity-birthplace dd {
+  margin: 0;
+}
+.birthplace-coordinates {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.birthplace-fields > .button {
+  justify-self: start;
+  color: var(--ink);
+  text-decoration: none;
+}
+.birthplace-hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+.profile-biography {
+  margin-top: 20px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.profile-biography summary {
+  cursor: pointer;
+}
+.biography-markdown {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.biography-markdown > * + * {
+  margin-top: 0.65em;
+}
+.biography-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.1em;
+}
+.biography-markdown :is(ol, ul) {
+  padding-inline-start: 1.4em;
+}
+.biography-markdown blockquote {
+  margin-inline: 0;
+  padding-inline-start: 0.75em;
+  border-inline-start: 2px solid var(--outline);
+  color: var(--muted);
+}
+.biography-markdown a {
+  color: var(--gold);
+}
+.biography-markdown pre {
+  white-space: pre-wrap;
+}
 .inspector-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   margin-top: 16px;
 }
 .inspector-actions .button {
-  padding-inline: 9px;
+  padding-inline: 7px;
+  gap: 5px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.inspector-actions .button svg {
+  width: 14px;
+  height: 14px;
 }
 .home-note {
   display: flex;
@@ -1032,6 +1191,20 @@ button svg {
   margin: 3px 0 15px;
   overflow-wrap: anywhere;
 }
+.photo-viewer {
+  width: min(94vw, 556px);
+  gap: 10px;
+  overflow: auto;
+}
+.photo-viewer .dialog-heading {
+  overflow-wrap: anywhere;
+}
+.photo-viewer > img {
+  display: block;
+  align-self: center;
+  width: min(100%, 512px, calc(100dvh - 130px));
+  height: auto;
+}
 .editor-form {
   min-height: 0;
   overflow-y: auto;
@@ -1044,6 +1217,98 @@ button svg {
   margin: 0;
   display: grid;
   gap: 12px;
+}
+.photo-form {
+  display: grid;
+  gap: 13px;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px;
+  margin: -4px;
+}
+.crop-preview {
+  display: grid;
+  justify-self: center;
+  gap: 10px;
+}
+.crop-image {
+  position: relative;
+}
+.crop-preview canvas {
+  display: block;
+  border-radius: 7px;
+  background: var(--canvas);
+}
+.crop-guides {
+  position: absolute;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 50%;
+  fill: none;
+  filter: drop-shadow(0 1px 1px #130e15a6);
+}
+.crop-grid {
+  stroke: #fff6;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.crop-head {
+  stroke: #fffb;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.crop-controls {
+  display: grid;
+  gap: 10px;
+}
+.crop-rotation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 68px auto;
+  align-items: center;
+  gap: 6px;
+}
+.crop-rotation > label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.crop-rotation > input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 0;
+}
+.crop-angle {
+  position: relative;
+}
+.crop-angle input {
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 17px 4px 6px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--outline);
+  border-radius: 5px;
+  text-align: end;
+  appearance: textfield;
+}
+.crop-angle input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.crop-angle span {
+  position: absolute;
+  inset-inline-end: 7px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.crop-turns {
+  display: flex;
+  gap: 6px;
+}
+.crop-preview input[type="range"] {
+  padding: 0;
+  accent-color: var(--gold);
 }
 .dialog-actions {
   display: flex;

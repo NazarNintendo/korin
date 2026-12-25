@@ -12,23 +12,31 @@ import type {
 } from "./domain";
 import { ApiError } from "./api-errors";
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api${path}`, {
-    ...options,
-    headers: options.body ? { "Content-Type": "application/json" } : undefined,
-  }).catch((reason: unknown) => {
-    if (options.signal?.aborted) throw reason;
-    throw new ApiError();
-  });
+async function archiveResponse(path: string, options: RequestInit = {}) {
+  const response = await fetch(`/api${path}`, options).catch(
+    (reason: unknown) => {
+      if (options.signal?.aborted) throw reason;
+      throw new ApiError();
+    },
+  );
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw new ApiError(error?.message, error?.issues);
   }
+  return response;
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await archiveResponse(path, options);
   return response.status === 204 ? (undefined as T) : await response.json();
 }
 
 function write<T>(path: string, method: "POST" | "PUT", payload: unknown) {
-  return request<T>(path, { method, body: JSON.stringify(payload) });
+  return request<T>(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
 }
 
 export const api = {
@@ -47,6 +55,16 @@ export const api = {
   },
   editPerson: (id: string, person: PersonFields) =>
     write<Person>(`/people/${id}`, "PUT", person),
+  personPhoto: async (id: string, signal: AbortSignal) => {
+    const response = await archiveResponse(`/people/${id}/photo`, { signal });
+    return response.status === 204 ? null : await response.blob();
+  },
+  replacePhoto: (id: string, photo: Blob) =>
+    request<void>(`/people/${id}/photo`, {
+      method: "PUT",
+      headers: { "Content-Type": photo.type },
+      body: photo,
+    }),
   relationships: (id: string, signal?: AbortSignal) =>
     request<Graph>(`/people/${id}/relationships`, { signal }),
   addRelative: (id: string, input: RelativeInput) =>

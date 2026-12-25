@@ -68,7 +68,14 @@ NAME_FIELDS = ("given_name", "patronymic", "surname", "birth_surname")
 
 
 def person_properties(person_id: str, fields: PersonFields) -> Properties:
-    properties = fields.model_dump(exclude={"birth", "death"}, exclude_none=True)
+    properties = fields.model_dump(
+        exclude={"birth", "death", "birthplace"}, exclude_none=True
+    )
+    if fields.birthplace:
+        properties.update(
+            (f"birthplace_{key}", value)
+            for key, value in fields.birthplace.model_dump().items()
+        )
     names = [properties[key] for key in NAME_FIELDS if key in properties]
     return {
         **properties,
@@ -81,6 +88,14 @@ def person_properties(person_id: str, fields: PersonFields) -> Properties:
 
 def person_row(record: Properties) -> Person:
     properties = record["person"]
+    birthplace = (
+        {
+            key: properties[f"birthplace_{key}"]
+            for key in ("name", "latitude", "longitude")
+        }
+        if "birthplace_name" in properties
+        else None
+    )
     return Person.model_validate(
         {
             **{
@@ -88,6 +103,7 @@ def person_row(record: Properties) -> Person:
             },
             "birth": stored_date("birth", properties),
             "death": stored_date("death", properties),
+            "birthplace": birthplace,
         }
     )
 
@@ -105,6 +121,7 @@ def relationship_row(record: Properties) -> Relationship:
             type="partner",
             start=stored_date("start", properties),
             end=stored_date("end", properties),
+            ended_without_date=properties.get("ended_without_date", False),
         )
     return Relationship.model_validate(
         {

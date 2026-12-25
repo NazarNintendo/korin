@@ -1,3 +1,4 @@
+import type { ReactElement, ReactNode } from "react";
 import childFemale from "../assets/portraits/child-female.png";
 import childMale from "../assets/portraits/child-male.png";
 import middleAgedFemale from "../assets/portraits/middle-aged-female.png";
@@ -31,17 +32,22 @@ const portraits = [
 export function PersonPortrait({
   person,
   size,
+  photo,
+  wrapPhoto,
 }: {
   person: Person;
   size: number;
+  photo?: string;
+  wrapPhoto?: (image: ReactElement) => ReactNode;
 }) {
   const { t } = useLocale();
   const age = personAge(person);
   const agePortraits = age && portraits.find(({ under }) => age.years < under);
   const portrait =
-    person.life_status === "living"
+    photo ??
+    (person.life_status === "living"
       ? (agePortraits ?? middleAgedPortraits)[person.sex]
-      : undefined;
+      : undefined);
   const sex = sexMarkers[person.sex];
   const sexLabel = t(sex.label, sex.ukrainian);
   const status = lifeStatusLabel(person.life_status, person.sex, t);
@@ -49,18 +55,25 @@ export function PersonPortrait({
     person.life_status === "unknown"
       ? undefined
       : lifeMarkers[person.life_status];
+  const image = portrait && (
+    <img
+      className={photo ? "card-portrait person-photo" : "card-portrait"}
+      src={portrait}
+      alt=""
+      width={size}
+      height={size}
+      draggable={false}
+    />
+  );
 
   return (
     <span className="card-identity" data-life={person.life_status}>
-      {portrait ? (
-        <img
-          className="card-portrait"
-          src={portrait}
-          alt=""
-          width={size}
-          height={size}
-          draggable={false}
-        />
+      {image ? (
+        photo && wrapPhoto ? (
+          wrapPhoto(image)
+        ) : (
+          image
+        )
       ) : (
         <span className="initials">{initials(person, t)}</span>
       )}

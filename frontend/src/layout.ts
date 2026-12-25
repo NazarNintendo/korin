@@ -17,7 +17,11 @@ const CARD_STRIDE = CARD_WIDTH + CARD_GAP;
 type Group = { id: string; members: string[] };
 type Pair = [string, string];
 type LayoutEdge = Pick<Relationship, "id" | "source" | "target"> & {
-  details: Pick<Relationship["details"], "type">;
+  details: {
+    type: Relationship["details"]["type"];
+    kind?: Relationship["details"]["kind"];
+  };
+  ended?: boolean;
 };
 export type LayoutInput = {
   people: Pick<Graph["people"][number], "id">[];
@@ -75,30 +79,48 @@ function groupPeople(
 }
 
 function partnershipEdge(
-  id: string,
+  item: LayoutEdge,
   source: string,
   target: string,
   positions: Record<string, XYPosition>,
   offset: number,
+  lane: number,
 ): RoutedEdge {
   const from = positions[source];
   const to = positions[target];
-  const [path] = getSmoothStepPath({
-    sourceX: from.x + CARD_WIDTH,
-    sourceY: from.y + CARD_HEIGHT / 2,
+  const sourceX = from.x + CARD_WIDTH;
+  const targetX = to.x;
+  const sourceY = from.y + CARD_HEIGHT / 2;
+  const targetY = to.y + CARD_HEIGHT / 2;
+  let [path, x, y] = getSmoothStepPath({
+    sourceX,
+    sourceY,
     sourcePosition: Position.Right,
-    targetX: to.x,
-    targetY: to.y + CARD_HEIGHT / 2,
+    targetX,
+    targetY,
     targetPosition: Position.Left,
     borderRadius: 3,
-    offset: 14 + offset,
+    offset: 14 + lane * 8,
   });
+  if (sourceY === targetY && targetX > sourceX) {
+    x = (sourceX + targetX) / 2;
+    y = sourceY + offset;
+    if (targetX - sourceX > CARD_GAP) {
+      const left = from.x + CARD_WIDTH / 2;
+      const right = to.x + CARD_WIDTH / 2;
+      y = from.y - 22 - lane * 16;
+      path = `M ${left},${from.y} V ${y} H ${right} V ${to.y}`;
+    } else if (offset) {
+      path = `M ${sourceX},${sourceY} L ${sourceX + 6},${y} H ${targetX - 6} L ${targetX},${targetY}`;
+    }
+  }
+  const marriage = item.details.kind === "marriage";
   return {
-    id,
+    id: item.id,
     source,
     target,
     type: "partnership",
-    data: { path },
+    data: { path, marriage, ended: item.ended, mark: { x, y } },
     sourceHandle: "right",
     targetHandle: "left",
     selectable: false,
@@ -108,7 +130,7 @@ function partnershipEdge(
       stroke: "var(--partnership)",
       fill: "none",
       strokeWidth: 1.7,
-      strokeDasharray: "5 5",
+      strokeDasharray: marriage ? undefined : "var(--relationship-dashes)",
     },
   };
 }
@@ -261,13 +283,22 @@ export async function layoutGraph(
     CARD_HEIGHT,
   );
   const unionCounts = new Map<string, number>();
+  const unionTotals = new Map<string, number>();
+  const unionKey = ({ source, target }: LayoutEdge) =>
+    [source, target].sort().join("/");
+  for (const item of partners) {
+    const key = unionKey(item);
+    unionTotals.set(key, (unionTotals.get(key) ?? 0) + 1);
+  }
   for (const item of partners) {
     const leftFirst = positions[item.source].x <= positions[item.target].x;
     const source = leftFirst ? item.source : item.target;
     const target = leftFirst ? item.target : item.source;
-    const count = unionCounts.get(source + target) ?? 0;
-    unionCounts.set(source + target, count + 1);
-    edges.push(partnershipEdge(item.id, source, target, positions, count * 8));
+    const key = unionKey(item);
+    const count = unionCounts.get(key) ?? 0;
+    unionCounts.set(key, count + 1);
+    const offset = (count - (unionTotals.get(key)! - 1) / 2) * 16;
+    edges.push(partnershipEdge(item, source, target, positions, offset, count));
   }
   return { positions, junctions, edges: bridgeCrossings(edges) };
 }

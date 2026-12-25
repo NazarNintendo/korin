@@ -169,6 +169,59 @@ it("routes a long parentage edge through a clear column instead of through an in
   expect(column < 0 || column > 276).toBe(true);
 });
 
+it("keeps the adoptive and biological routes to the same child distinct", async () => {
+  const { edges, junctions, positions } = await layoutGraph(
+    {
+      people: ["a", "b", "child"].map((id) => ({ id })),
+      relationships: [
+        {
+          id: "biological",
+          source: "a",
+          target: "child",
+          details: { type: "parent", kind: "biological" },
+        },
+        {
+          id: "adoptive",
+          source: "b",
+          target: "child",
+          details: { type: "parent", kind: "adoptive" },
+        },
+        {
+          id: "union",
+          source: "a",
+          target: "b",
+          details: { type: "partner", kind: "marriage" },
+          ended: true,
+        },
+      ],
+    },
+    "a",
+    new ELK(),
+  );
+  expect(junctions).toHaveLength(0);
+  const childCenter = positions.child.x + 138;
+  expect(edges.find(({ id }) => id === "biological")).toMatchObject({
+    source: "a",
+    data: {
+      adoptive: false,
+      path: expect.stringContaining(`L ${childCenter},${positions.child.y}`),
+    },
+  });
+  expect(edges.find(({ id }) => id === "adoptive")).toMatchObject({
+    source: "b",
+    data: {
+      adoptive: true,
+      path: expect.stringContaining(
+        `L ${childCenter + 12},${positions.child.y}`,
+      ),
+    },
+  });
+  expect(edges.find(({ id }) => id === "union")?.data).toMatchObject({
+    marriage: true,
+    ended: true,
+  });
+});
+
 it("draws a bridge when a family junction would line up with another family's child", () => {
   const positions = {
     a: { x: 0, y: 0 },

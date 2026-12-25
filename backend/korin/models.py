@@ -78,6 +78,12 @@ Name = Annotated[
 Sex = Literal["male", "female"]
 
 
+class Birthplace(Model):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=240)]
+    latitude: Annotated[float, Field(strict=True, ge=-90, le=90)]
+    longitude: Annotated[float, Field(strict=True, ge=-180, le=180)]
+
+
 class PersonFields(Model):
     sex: Sex
     given_name: Name | None = None
@@ -86,6 +92,11 @@ class PersonFields(Model):
     birth_surname: Name | None = None
     aliases: list[Name] = Field(default_factory=list, max_length=20)
     birth: DateValue = Field(default_factory=DateValue)
+    birthplace: Birthplace | None = None
+    biography: (
+        Annotated[str, StringConstraints(strip_whitespace=False, max_length=12000)]
+        | None
+    ) = None
     death: DateValue = Field(default_factory=DateValue)
     life_status: Literal["living", "deceased", "unknown"] = "unknown"
 
@@ -122,6 +133,7 @@ class PartnerDetails(Model):
     kind: Literal["marriage", "partnership", "unspecified"] = "unspecified"
     start: DateValue = Field(default_factory=DateValue)
     end: DateValue = Field(default_factory=DateValue)
+    ended_without_date: bool = False
 
     @model_validator(mode="after")
     def check_dates(self) -> Self:
@@ -199,6 +211,7 @@ class Graph(Model):
 
 class TreeGraph(Graph):
     generations: int
+    collapsible: list[UUID]
 
 
 class ArchiveStats(Model):

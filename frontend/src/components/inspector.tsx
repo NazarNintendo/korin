@@ -1,5 +1,5 @@
 import {
-  ArrowUpRight,
+  Focus,
   Heart,
   Home,
   Pencil,
@@ -8,12 +8,14 @@ import {
   UserRoundPlus,
   UsersRound,
 } from "lucide-react";
+import { lazy, Suspense } from "react";
 import {
   formatDate,
   lifeLabel,
   personName,
   relationshipLabel,
   relativeActionLabel,
+  unionHasEnded,
   type Graph,
   type Person,
   type RelativeAction,
@@ -21,9 +23,12 @@ import {
 import { visibleKin } from "../kinship";
 import { useLocale } from "../locale";
 import type { EditMode } from "./editor";
-import { PersonLifespan, PersonPortrait } from "./person-identity";
+import { PersonLifespan } from "./person-identity";
 import { sexMarkers } from "./person-markers";
+import { PersonPhoto } from "./person-photo";
 import { Button } from "./ui/button";
+
+const Markdown = lazy(() => import("react-markdown"));
 
 const relativeActions = [
   ["father", sexMarkers.male.Icon],
@@ -80,12 +85,24 @@ export function Inspector({
       ) : (
         <>
           <div className="identity">
-            <PersonPortrait person={person} size={53} />
+            <PersonPhoto person={person} key={person.id} />
             <div>
               <h2>{personName(person, t)}</h2>
               <p>
                 <PersonLifespan person={person} />
               </p>
+              {person.birthplace && (
+                <dl className="identity-birthplace">
+                  <dt>{t("Birthplace", "Місце народження")}</dt>
+                  <dd>
+                    {person.birthplace.name}
+                    <span className="birthplace-coordinates">
+                      {person.birthplace.latitude},{" "}
+                      {person.birthplace.longitude}
+                    </span>
+                  </dd>
+                </dl>
+              )}
             </div>
           </div>
           {(person.birth_surname || person.aliases.length > 0) && (
@@ -109,16 +126,16 @@ export function Inspector({
               variant="outline"
               onClick={() => onEdit({ kind: "person", person })}
             >
-              <Pencil /> {t("Edit person", "Редагувати особу")}
+              <Pencil /> {t("Edit", "Змінити")}
             </Button>
             {person.id !== focus && (
               <Button variant="ghost" onClick={() => onFocus(person.id)}>
-                <ArrowUpRight /> {t("Focus tree", "Показати гілку")}
+                <Focus /> {t("Focus", "Фокус")}
               </Button>
             )}
             {person.id !== home && (
               <Button variant="ghost" onClick={() => void onHome(person.id)}>
-                <Home /> {t("Make home", "Зробити початковою")}
+                <Home /> {t("Make home", "Задати початок")}
               </Button>
             )}
             {person.id === home && (
@@ -127,6 +144,26 @@ export function Inspector({
               </span>
             )}
           </div>
+          {person.biography && (
+            <details className="profile-biography" open>
+              <summary className="section-label">
+                {t("Biography", "Біографія")}
+              </summary>
+              <div className="biography-markdown">
+                <Suspense
+                  fallback={
+                    <p role="status">
+                      {t("Loading biography…", "Завантаження біографії…")}
+                    </p>
+                  }
+                >
+                  <Markdown skipHtml disallowedElements={["img"]}>
+                    {person.biography}
+                  </Markdown>
+                </Suspense>
+              </div>
+            </details>
+          )}
           <section className="relationship-section">
             <h3 className="section-label">
               {t("Relationships", "Родинні зв’язки")}
@@ -166,6 +203,15 @@ export function Inspector({
                   edge.details.start.qualifier !== "unknown"
                     ? ` · ${formatDate(edge.details.start, language)}`
                     : "";
+                const unionEnd =
+                  edge.details.type === "partner" && unionHasEnded(edge.details)
+                    ? edge.details.end.qualifier === "unknown"
+                      ? t("Ended", "Завершено")
+                      : t(
+                          `Ended ${formatDate(edge.details.end, language)}`,
+                          `Завершено ${formatDate(edge.details.end, language)}`,
+                        )
+                    : "";
                 return (
                   <li key={edge.id}>
                     <button
@@ -182,7 +228,9 @@ export function Inspector({
                         <strong>{personName(other, t)}</strong>
                         <small>
                           {label}
-                          {unionDate} · {lifeLabel(other, language)}
+                          {unionDate}
+                          {unionEnd && ` · ${unionEnd}`} ·{" "}
+                          {lifeLabel(other, language)}
                         </small>
                       </span>
                     </button>

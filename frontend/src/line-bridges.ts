@@ -1,6 +1,14 @@
-import type { Edge } from "@xyflow/react";
+import type { Edge, XYPosition } from "@xyflow/react";
 
-export type RoutedEdge = Edge<{ path: string }, "parentage" | "partnership">;
+export type RelationshipRoute = {
+  path: string;
+  adoptive?: boolean;
+  marriage?: boolean;
+  ended?: boolean;
+  mark?: XYPosition;
+};
+
+export type RoutedEdge = Edge<RelationshipRoute, "parentage" | "partnership">;
 
 type Segment = { start: number; end: number; axis: number; command: number };
 type Bridge = { x: number; radius: number };
@@ -121,6 +129,6 @@ export function bridgeCrossings(edges: RoutedEdge[]): RoutedEdge[] {
         commands[segment.command] = drawBridges(segment);
     for (const segment of vertical)
       if (segment.gaps.length) commands[segment.command] = drawGaps(segment);
-    return { ...edge, data: { path: commands.join("") } };
+    return { ...edge, data: { ...edge.data, path: commands.join("") } };
   });
 }

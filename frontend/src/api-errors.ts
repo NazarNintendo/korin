@@ -8,6 +8,11 @@ const messages: Record<string, string> = {
   [review]: "Перевірте введені дані й спробуйте ще раз.",
   "The archive database is temporarily unavailable.":
     "База даних архіву тимчасово недоступна.",
+  "Photo storage is temporarily unavailable.":
+    "Сховище фото тимчасово недоступне.",
+  "Upload a cropped 512 × 512 JPEG.":
+    "Завантажте обрізане зображення JPEG розміром 512 × 512.",
+  "The cropped photo exceeds 1 MB.": "Обрізане фото перевищує 1 МБ.",
   "The requested record could not be found.": "Не вдалося знайти запис.",
   "A home person has already been set.": "Початкову особу вже вибрано.",
   "A person cannot be linked to themselves.":
@@ -61,6 +66,11 @@ const fields: Record<string, string> = {
   birth_surname: "прізвище при народженні",
   aliases: "інші імена",
   birth: "народження",
+  birthplace: "місце народження",
+  biography: "біографія",
+  name: "назва",
+  latitude: "широта",
+  longitude: "довгота",
   death: "смерть",
   life_status: "статус життя",
   start: "початок",

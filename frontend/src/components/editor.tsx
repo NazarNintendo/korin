@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { errorText } from "../api-errors";
+import { formatCoordinates, parseCoordinates } from "../coordinates";
 import {
   emptyPerson,
   parentDetails,
@@ -44,6 +45,8 @@ function editable(person?: Person, sex?: Sex): PersonDraft {
   if (!person)
     return {
       ...emptyPerson,
+      birthplaceName: "",
+      birthplaceCoordinates: "",
       sex,
       life_status: "living",
       birth: blankRecordedDate,
@@ -51,6 +54,10 @@ function editable(person?: Person, sex?: Sex): PersonDraft {
     };
   return {
     ...person,
+    birthplaceName: person.birthplace?.name ?? "",
+    birthplaceCoordinates: person.birthplace
+      ? formatCoordinates(person.birthplace)
+      : "",
     birth: dateDraft(person.birth),
     death: dateDraft(person.death),
   };
@@ -66,6 +73,19 @@ function personInput(
     throw new Error(
       t("Select Male or Female.", "Виберіть чоловічу або жіночу стать."),
     );
+  const name = fields.birthplaceName.trim();
+  const coordinates = parseCoordinates(fields.birthplaceCoordinates);
+  let birthplace = null;
+  if (name || fields.birthplaceCoordinates.trim()) {
+    if (!name || !coordinates)
+      throw new Error(
+        t(
+          "Enter a birthplace name and decimal coordinates (latitude, longitude).",
+          "Вкажіть назву місця народження та десяткові координати (широту, довготу).",
+        ),
+      );
+    birthplace = { name, ...coordinates };
+  }
   return {
     sex: fields.sex,
     given_name: fields.given_name?.trim() || null,
@@ -78,6 +98,8 @@ function personInput(
       .filter(Boolean),
     life_status: fields.life_status,
     birth: dateValue(fields.birth, creating),
+    birthplace,
+    biography: fields.biography?.trim() ? fields.biography : null,
     death: dateValue(fields.death, creating),
   };
 }
@@ -176,10 +198,7 @@ export function Editor({
           "Ваш запис стане початком родинного дерева.",
         )
       : mode.kind === "person"
-        ? t(
-            "Record the names and dates you know.",
-            "Вкажіть відомі вам імена й дати.",
-          )
+        ? t("Update this person’s record.", "Оновіть відомості про цю особу.")
         : mode.kind === "relative"
           ? t(
               `Link a relative to ${personName(mode.person, t)}.`,

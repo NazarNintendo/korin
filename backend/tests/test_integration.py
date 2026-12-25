@@ -237,6 +237,7 @@ def test_archive_with_real_neo4j(monkeypatch):
         assert len(g["people"]) == len({item["id"] for item in g["people"]})
         assert len(g["relationships"]) == 4
         assert g["generations"] == 3
+        assert g["collapsible"] == [child]
         assert all(edge["details"]["type"] == "parent" for edge in g["relationships"])
         g = body(
             client.get(
@@ -257,6 +258,12 @@ def test_archive_with_real_neo4j(monkeypatch):
         assert len(g["relationships"]) == len(
             {edge["id"] for edge in g["relationships"]}
         )
+        assert set(g["collapsible"]) == {home, partner}
+        shallow = body(client.get(f"/api/graph/{home}", params={"depth": 1}))
+        assert shallow["more"] == [partner]
+        body(client.get(f"/api/graph/{home}", params={"depth": 20}))
+        for depth in (0, 21):
+            body(client.get(f"/api/graph/{home}", params={"depth": depth}), 422)
         collapsed = body(
             client.get(
                 f"/api/graph/{child}", params={"view": "ancestors", "blocked": child}
@@ -264,6 +271,8 @@ def test_archive_with_real_neo4j(monkeypatch):
         )
         assert [item["id"] for item in collapsed["people"]] == [child]
         assert collapsed["generations"] == 1
+        assert collapsed["more"] == [child]
+        assert collapsed["collapsible"] == []
         expanded = body(
             client.get(
                 f"/api/graph/{child}",

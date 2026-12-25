@@ -18,13 +18,7 @@ import {
 } from "@xyflow/react";
 import ELK from "elkjs/lib/elk-api.js";
 import elkWorkerUrl from "elkjs/lib/elk-worker.min.js?url";
-import {
-  ChevronDown,
-  ChevronRight,
-  Download,
-  Home,
-  Maximize,
-} from "lucide-react";
+import { Download, Home, Maximize, Minus, Plus } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -34,7 +28,13 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { personName, type Graph, type Person, type View } from "../domain";
+import {
+  personName,
+  unionHasEnded,
+  type Person,
+  type TreeGraph,
+  type View,
+} from "../domain";
 import { downloadTree } from "../export-tree";
 import {
   CARD_HEIGHT,
@@ -44,8 +44,12 @@ import {
   type LayoutInput,
 } from "../layout";
 import { useLocale } from "../locale";
+import type { RelationshipRoute } from "../line-bridges";
+import { junctionHandles } from "../parentage-layout";
+import { usePersonPhoto } from "../person-photos";
 import type { SurnameGroup } from "../surname-map";
 import { PersonLifespan, PersonPortrait } from "./person-identity";
+import { EndedUnionMark } from "./relationship-legend";
 import { SurnameRegions } from "./surname-regions";
 import { Button } from "./ui/button";
 
@@ -59,10 +63,42 @@ type Card = Node<
     surnameEmphasis?: "highlighted" | "dimmed";
     branch?: "open" | "closed" | "more";
     onSelect: (id: string) => void;
-    onBranch: (id: string, branch: "open" | "closed" | "more") => void;
+    onBranch: (id: string, open: boolean) => void;
   },
   "person"
 >;
+
+// The layout already knows the anchor locations. Supply them with every node
+// update so React Flow can render the edges before observing the DOM again.
+const cardHandles: NonNullable<Node["handles"]> = [
+  { type: "target", position: Position.Top, x: CARD_WIDTH / 2, y: 0 },
+  {
+    type: "source",
+    position: Position.Bottom,
+    x: CARD_WIDTH / 2,
+    y: CARD_HEIGHT,
+  },
+  {
+    id: "left",
+    type: "target",
+    position: Position.Left,
+    x: 0,
+    y: CARD_HEIGHT / 2,
+  },
+  {
+    id: "right",
+    type: "source",
+    position: Position.Right,
+    x: CARD_WIDTH,
+    y: CARD_HEIGHT / 2,
+  },
+];
+
+function NodeHandles({ handles }: { handles: NonNullable<Node["handles"]> }) {
+  return handles.map(({ id, position, type }) => (
+    <Handle key={position} id={id} type={type} position={position} />
+  ));
+}
 
 function PersonCard({ data }: NodeProps<Card>) {
   const { t } = useLocale();
@@ -78,20 +114,30 @@ function PersonCard({ data }: NodeProps<Card>) {
     onBranch,
   } = data;
   const name = personName(person, t);
+  const photo = usePersonPhoto(person.id);
+  const branchLabel = {
+    open: t(`Collapse branch for ${name}`, `Згорнути гілку особи «${name}»`),
+    closed: t(
+      `Expand branch for ${name} (collapsed)`,
+      `Розгорнути гілку особи «${name}» (гілку згорнуто)`,
+    ),
+    more: t(
+      `Show more relatives for ${name}`,
+      `Є ще родичі особи «${name}». Показати`,
+    ),
+  };
   return (
     <div
       className="person-card"
       data-focus={focused}
       data-selected={selected}
       data-life={person.life_status}
+      data-branch={branch}
       data-surname={surname?.key}
       data-surname-emphasis={surnameEmphasis}
       style={surname && ({ "--surname-color": surname.color } as CSSProperties)}
     >
-      <Handle type="target" position={Position.Top} />
-      <Handle type="source" position={Position.Bottom} />
-      <Handle type="target" id="left" position={Position.Left} />
-      <Handle type="source" id="right" position={Position.Right} />
+      <NodeHandles handles={cardHandles} />
       <button
         type="button"
         className="person-hit nodrag nopan"
@@ -99,7 +145,7 @@ function PersonCard({ data }: NodeProps<Card>) {
         onClick={() => onSelect(person.id)}
         title={name}
       >
-        <PersonPortrait person={person} size={42} />
+        <PersonPortrait person={person} size={42} photo={photo?.src} />
         <span className="card-copy">
           <strong>{name}</strong>
           <small>
@@ -120,20 +166,16 @@ function PersonCard({ data }: NodeProps<Card>) {
           className="branch-toggle nodrag nopan"
           size="icon"
           variant="outline"
-          aria-label={
-            branch === "open"
-              ? t(
-                  `Collapse branch for ${name}`,
-                  `Згорнути гілку особи «${name}»`,
-                )
-              : t(
-                  `Expand branch for ${name}`,
-                  `Розгорнути гілку особи «${name}»`,
-                )
-          }
-          onClick={() => onBranch(person.id, branch)}
+          aria-label={branchLabel[branch]}
+          aria-expanded={branch === "open"}
+          title={branchLabel[branch]}
+          onClick={() => onBranch(person.id, branch === "open")}
         >
-          {branch === "open" ? <ChevronDown /> : <ChevronRight />}
+          {branch === "open" ? (
+            <Minus aria-hidden="true" />
+          ) : (
+            <Plus aria-hidden="true" />
+          )}
         </Button>
       )}
     </div>
@@ -143,8 +185,7 @@ function PersonCard({ data }: NodeProps<Card>) {
 function Junction() {
   return (
     <div className="junction">
-      <Handle type="target" position={Position.Top} />
-      <Handle type="source" position={Position.Bottom} />
+      <NodeHandles handles={junctionHandles} />
     </div>
   );
 }
@@ -174,10 +215,15 @@ function cardBounds(points: XYPosition[]) {
 function RelationshipEdge({
   data,
   style,
-}: EdgeProps<Edge<{ path: string; highlight?: string }>>) {
+}: EdgeProps<Edge<RelationshipRoute & { highlight?: string }>>) {
   return (
     <>
       <BaseEdge path={data?.path ?? ""} style={style} interactionWidth={0} />
+      {data?.mark && data.ended && (
+        <g transform={`translate(${data.mark.x} ${data.mark.y})`}>
+          <EndedUnionMark />
+        </g>
+      )}
       {data?.highlight && (
         <path
           className="edge-highlight"
@@ -491,7 +537,7 @@ export function Tree({
   onSelect,
   onBranch,
 }: {
-  graph: Graph;
+  graph: TreeGraph;
   focus: string;
   home: string;
   selected: string;
@@ -514,7 +560,8 @@ export function Tree({
         id,
         source,
         target,
-        details: { type: details.type },
+        details: { type: details.type, kind: details.kind },
+        ended: details.type === "partner" && unionHasEnded(details),
       }),
     ),
   });
@@ -573,20 +620,18 @@ export function Tree({
         group.people.map((id) => [id, group] as const),
       ),
     );
-    const visible = new Set<string>();
-    graph.relationships.forEach((edge) => {
-      if (view !== "ancestors") visible.add(edge.source);
-      if (view !== "descendants") visible.add(edge.target);
-    });
+    const hidden = new Set(graph.more);
+    const collapsible = new Set(graph.collapsible);
+    const manuallyClosed = new Set(blocked);
     const cards = graph.people.flatMap<Card>((person) => {
       const position = layout.positions[person.id];
       if (!position) return [];
       const surname = surnames.get(person.id);
-      const branch = blocked.includes(person.id)
+      const branch = manuallyClosed.has(person.id)
         ? "closed"
-        : graph.more.includes(person.id)
+        : hidden.has(person.id)
           ? "more"
-          : visible.has(person.id)
+          : collapsible.has(person.id)
             ? "open"
             : undefined;
       return [
@@ -596,6 +641,7 @@ export function Tree({
           position,
           width: CARD_WIDTH,
           height: CARD_HEIGHT,
+          handles: cardHandles,
           focusable: false,
           selectable: false,
           style: { pointerEvents: "auto" },
@@ -625,7 +671,6 @@ export function Tree({
     selected,
     focus,
     home,
-    view,
     onSelect,
     onBranch,
     surnameMap,
@@ -637,12 +682,24 @@ export function Tree({
         ...edge,
         data: edge.data && {
           ...edge.data,
-          highlight: edge.type === "parentage" ? highlightId : undefined,
+          highlight:
+            edge.type === "parentage" && !edge.data.adoptive
+              ? highlightId
+              : undefined,
         },
         ariaLabel:
           edge.type === "parentage"
-            ? t("Parentage", "Батьківство")
-            : t("Partnership", "Партнерство"),
+            ? edge.data?.adoptive
+              ? t("Adoptive parentage", "Усиновлення")
+              : t("Parentage", "Батьківство")
+            : [
+                edge.data?.marriage
+                  ? t("Marriage", "Шлюб")
+                  : t("Partnership", "Партнерство"),
+                edge.data?.ended ? t("Ended union", "Завершений союз") : "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
       })),
     [layout, t, highlightId],
   );

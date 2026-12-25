@@ -5,6 +5,7 @@ import { errorText } from "./api-errors";
 import oakMark from "./assets/korin-oak.svg?no-inline";
 import { Editor, type EditMode } from "./components/editor";
 import { Inspector } from "./components/inspector";
+import { RelationshipLegend } from "./components/relationship-legend";
 import { ArchiveSearch } from "./components/search";
 import { Tree } from "./components/tree";
 import { Button } from "./components/ui/button";
@@ -79,6 +80,7 @@ const views = [
   ["extended", "Extended family", "Уся родина"],
 ] as const;
 const DEFAULT_DEPTH = 2;
+const MAX_DEPTH = 20;
 
 export function App() {
   const { language, t, setLanguage } = useLocale();
@@ -162,14 +164,14 @@ export function App() {
     }
   }
 
-  function toggleBranch(id: string, branch: "open" | "closed" | "more") {
+  function toggleBranch(id: string, open: boolean) {
     setLocate(undefined);
-    if (branch === "open") {
+    if (open) {
       setBlocked((all) => [...new Set([...all, id])]);
       setExpanded((all) => all.filter((item) => item !== id));
     } else {
       setBlocked((all) => all.filter((item) => item !== id));
-      if (branch === "more") setExpanded((all) => [...new Set([...all, id])]);
+      setExpanded((all) => [...new Set([...all, id])]);
     }
   }
 
@@ -382,7 +384,7 @@ export function App() {
                       variant="outline"
                       size="icon"
                       aria-label={t("Add generation", "Додати покоління")}
-                      disabled={depth >= 8}
+                      disabled={depth >= MAX_DEPTH}
                       onClick={() => {
                         setDepth(depth + 1);
                         setLocate(undefined);
@@ -496,22 +498,7 @@ export function App() {
                   </Button>
                 </div>
               )}
-              {graph.value && (
-                <div
-                  className="canvas-legend"
-                  aria-label={t(
-                    "Relationship legend",
-                    "Позначення родинних зв’язків",
-                  )}
-                >
-                  <span>
-                    <i /> {t("Parentage", "Батьківство")}
-                  </span>
-                  <span>
-                    <i /> {t("Partnership", "Партнерство")}
-                  </span>
-                </div>
-              )}
+              {graph.value && <RelationshipLegend />}
             </div>
           </div>
           {graph.value?.limited && (

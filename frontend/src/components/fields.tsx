@@ -1,6 +1,7 @@
-import type { LucideIcon } from "lucide-react";
+import { ExternalLink, type LucideIcon } from "lucide-react";
 import { useId, useRef, type ReactNode } from "react";
 import {
+  biographyLimit,
   lifeStatusLabel,
   parentRole,
   parentRoleLabel,
@@ -18,10 +19,15 @@ import {
 import { useLocale } from "../locale";
 import { lifeMarkers, sexMarkers } from "./person-markers";
 
-export type PersonDraft = Omit<PersonFields, "birth" | "death" | "sex"> & {
+export type PersonDraft = Omit<
+  PersonFields,
+  "birth" | "death" | "sex" | "birthplace"
+> & {
   sex?: Sex;
   birth: DateDraft;
   death: DateDraft;
+  birthplaceName: string;
+  birthplaceCoordinates: string;
 };
 export type DetailsDraft =
   | ParentDetails
@@ -293,6 +299,7 @@ export function PersonForm({
   sexLocked: boolean;
 }) {
   const { t } = useLocale();
+  const coordinatesHintId = useId();
   return (
     <>
       <div className="form-columns">
@@ -365,6 +372,58 @@ export function PersonForm({
           allowBlank={creating}
         />
       )}
+      <fieldset className="details-area birthplace-fields">
+        <legend>{t("Birthplace", "Місце народження")}</legend>
+        <a
+          className="button button-outline button-small"
+          href="https://www.google.com/maps"
+          target="_blank"
+          rel="noopener noreferrer"
+          title={t("Opens in a new tab", "Відкривається в новій вкладці")}
+        >
+          {t("Open Google Maps", "Відкрити Google Maps")}
+          <ExternalLink size={14} aria-hidden="true" />
+        </a>
+        <div className="form-columns">
+          <Field label={t("Place name", "Назва місця")}>
+            <input
+              maxLength={240}
+              value={value.birthplaceName}
+              onChange={(event) =>
+                update({ ...value, birthplaceName: event.target.value })
+              }
+            />
+          </Field>
+          <Field label={t("Latitude, longitude", "Широта, довгота")}>
+            <input
+              aria-describedby={coordinatesHintId}
+              autoComplete="off"
+              maxLength={64}
+              placeholder="49.8397, 24.0297"
+              value={value.birthplaceCoordinates}
+              onChange={(event) =>
+                update({ ...value, birthplaceCoordinates: event.target.value })
+              }
+            />
+          </Field>
+        </div>
+        <p id={coordinatesHintId} className="birthplace-hint">
+          {t(
+            "Right-click a spot in Google Maps, click the coordinates to copy them, then paste them here.",
+            "У Google Maps клацніть місце правою кнопкою миші, натисніть на координати, щоб скопіювати їх, і вставте їх сюди.",
+          )}
+        </p>
+      </fieldset>
+      <Field label={t("Biography (Markdown)", "Біографія (Markdown)")}>
+        <textarea
+          rows={7}
+          maxLength={biographyLimit}
+          value={value.biography ?? ""}
+          onChange={(event) =>
+            update({ ...value, biography: event.target.value || null })
+          }
+        />
+      </Field>
     </>
   );
 }
@@ -440,6 +499,20 @@ export function RelationshipFields({
         value={value.end}
         update={(end) => update({ ...value, end })}
       />
+      {value.end.qualifier === "unknown" && (
+        <label className="check-field">
+          <input
+            type="checkbox"
+            checked={value.ended_without_date}
+            onChange={(event) =>
+              update({ ...value, ended_without_date: event.target.checked })
+            }
+          />
+          <span>
+            {t("Union ended, date unknown", "Союз завершився, дата невідома")}
+          </span>
+        </label>
+      )}
     </>
   );
 }

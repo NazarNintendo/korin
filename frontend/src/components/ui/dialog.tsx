@@ -1,34 +1,44 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useLocale } from "../../locale";
 import { Button } from "./button";
 
 export function Dialog({
   title,
   description,
-  busy,
+  busy = false,
+  trigger,
+  className,
   onClose,
   children,
 }: {
   title: string;
-  description: string;
-  busy: boolean;
-  onClose: () => void;
+  description?: string;
+  busy?: boolean;
+  trigger?: ReactElement;
+  className?: string;
+  onClose?: () => void;
   children: ReactNode;
 }) {
   const { t } = useLocale();
   return (
     <DialogPrimitive.Root
-      open
+      open={trigger ? undefined : true}
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open && !busy) onClose?.();
       }}
     >
+      {trigger && (
+        <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>
+      )}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="dialog-overlay" />
         <DialogPrimitive.Content
-          className="dialog-content"
+          className={
+            className ? `dialog-content ${className}` : "dialog-content"
+          }
+          {...(!description && { "aria-describedby": undefined })}
           onPointerDownOutside={(event) => event.preventDefault()}
         >
           <div className="dialog-heading">
@@ -44,9 +54,11 @@ export function Dialog({
               </Button>
             </DialogPrimitive.Close>
           </div>
-          <DialogPrimitive.Description className="dialog-description">
-            {description}
-          </DialogPrimitive.Description>
+          {description && (
+            <DialogPrimitive.Description className="dialog-description">
+              {description}
+            </DialogPrimitive.Description>
+          )}
           {children}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
