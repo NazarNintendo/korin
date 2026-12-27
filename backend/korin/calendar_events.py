@@ -2,8 +2,9 @@
 
 import re
 from datetime import date, timedelta
+from html import unescape
 from typing import Any, Literal
-from uuid import uuid5
+from uuid import UUID, uuid5
 
 from .models import CalendarEntry, CalendarKind, CalendarSeries, Person
 from .storage import ArchiveError, normalize
@@ -54,10 +55,35 @@ def match_series(
     return None
 
 
-def date_line(kind: CalendarKind) -> re.Pattern[str]:
-    return re.compile(
-        rf"(?im)^Date of {kind}:[ \t]*(\d{{2}})\.(\d{{2}})\.(\d{{4}})[ \t]*(?=\r?$)"
+def read_notes(kind: CalendarKind, description: str) -> tuple[date | None, str]:
+    """Recognize the form's HTML and legacy plain text, leaving comments intact."""
+    lines = re.split(
+        r"(<br\s*/?>|\r\n?|\n|(?<=</div>)|(?<=</p>))", description, flags=re.I
     )
+    original = None
+    notes = []
+    expect_origin = True
+    for i in range(0, len(lines), 2):
+        line = lines[i]
+        text = unescape(re.sub(r"<[^>]+>", "", line)).replace("**", "").strip()
+        found = re.fullmatch(
+            rf"Date of {kind}:\s*(\d{{2}})\.(\d{{2}})\.(\d{{4}})", text, re.I
+        )
+        if found and original is None:
+            try:
+                original = date(*map(int, reversed(found.groups())))
+            except ValueError:
+                pass
+            expect_origin = True
+            continue
+        # An origin in the header is metadata. Comments may quote it verbatim.
+        if expect_origin and re.fullmatch(r"Origin:\s*(korin|Google form)", text, re.I):
+            expect_origin = False
+            continue
+        if text:
+            expect_origin = False
+        notes.extend(lines[i : i + 2])
+    return original, "".join(notes).strip()
 
 
 def parse_series(data: dict[str, Any], kind: CalendarKind) -> CalendarSeries | None:
@@ -86,13 +112,7 @@ def parse_series(data: dict[str, Any], kind: CalendarKind) -> CalendarSeries | N
             return None
     except (ValueError, KeyError, TypeError):
         return None
-    day = None
-    found = date_line(kind).search(data.get("description", ""))
-    if found:
-        try:
-            day = date(*map(int, reversed(found.groups())))
-        except ValueError:
-            pass
+    day, _ = read_notes(kind, data.get("description", ""))
     simple = len(rules) == 1 and set(rules[0][6:].split(";")) <= {
         "FREQ=YEARLY",
         "INTERVAL=1",
@@ -124,12 +144,9 @@ def event_fields(
     start = occurrence(entry.day, year)
     if start == date.max:
         raise ArchiveError(422, "The date cannot be represented in Google Calendar.")
-    line = f"Date of {entry.kind}: {entry.day.day:02}.{entry.day.month:02}.{entry.day.year:04}"
-    pattern = date_line(entry.kind)
-    if pattern.search(description):
-        description = pattern.sub(line, description, count=1)
-    else:
-        description = line + ("\n\n" + description if description else "")
+    _, notes = read_notes(entry.kind, description)
+    line = f"<b>Date of {entry.kind}:</b> {entry.day.day:02}.{entry.day.month:02}.{entry.day.year:04}"
+    description = "<br>".join(filter(None, (line, "<b>Origin:</b> korin", notes)))
     return {
         "summary": entry.name,
         "description": description,
@@ -138,11 +155,16 @@ def event_fields(
     }
 
 
-def new_event(entry: CalendarEntry, year: int) -> dict[str, Any]:
-    # Stable, opaque Google-compatible IDs make a retry safe after a network timeout.
+def new_event(
+    entry: CalendarEntry, year: int, creation_id: UUID | None = None
+) -> dict[str, Any]:
+    # Retries of one confirmation reuse an ID. Re-creation after deletion gets a new one.
+    key = f"korin-{entry.kind}"
+    if creation_id:
+        key += f"-{creation_id}"
     return {
         **event_fields(entry, max(year, entry.day.year)),
-        "id": uuid5(entry.person_id, f"korin-{entry.kind}").hex,
+        "id": uuid5(entry.person_id, key).hex,
         "recurrence": ["RRULE:FREQ=YEARLY"],
         "transparency": "transparent",
         "reminders": {

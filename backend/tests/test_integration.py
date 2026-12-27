@@ -8,6 +8,7 @@ from neo4j import GraphDatabase
 
 from korin.google_calendar import Connection
 from korin.main import app
+from korin.storage import ArchiveError
 
 pytestmark = pytest.mark.integration
 PARENT = {"type": "parent", "kind": "biological"}
@@ -374,7 +375,7 @@ def check_calendar_series(client):
                 "summary": "Ada Example",
                 "start": {"date": "2025-05-06"},
                 "end": {"date": "2025-05-07"},
-                "description": "Date of birth: 06.05.1945\n\nKeep this note.",
+                "description": "<b>Date of birth:</b> 06.05.1945<br><b>Origin:</b> Google form<br>Keep this note.",
                 "id": "original",
                 "etag": '"first"',
                 "recurrence": ["RRULE:FREQ=YEARLY"],
@@ -384,15 +385,28 @@ def check_calendar_series(client):
         "death": [],
     }
     writes = []
+    fail_delete = True
 
     async def google(method, url, **kwargs):
         path = url.split("/calendars/")[1].split("/")
         bucket = events[path[0]]
         if method == "GET":
             if len(path) == 2:
+                if kwargs["params"].get("fields") == "kind":
+                    return {"kind": "calendar#events"}
                 assert kwargs["params"]["singleEvents"] == "false"
                 return {"items": bucket}
+            if not bucket:
+                raise ArchiveError(404, "Missing series")
             return next(event for event in bucket if event["id"] == path[2])
+        if method == "DELETE":
+            assert path[2] == bucket[0]["id"]
+            assert kwargs["headers"]["If-Match"] == bucket[0]["etag"]
+            if fail_delete:
+                raise ArchiveError(503, "Google Calendar is unavailable. Try again.")
+            writes.append(method)
+            bucket.pop(0)
+            return {}
         writes.append(method)
         if method == "POST":
             assert path[0] == "death"
@@ -446,10 +460,15 @@ def check_calendar_series(client):
     death = entry(
         body(client.get(f"{base}/review/death", params={"person_id": first})), first
     )
+    client.headers["Creation-Id"] = str(uuid4())
     assert client.post(f"{base}/create", json=death).status_code == 204
     body(client.post(f"{base}/create", json=death), 409)
     assert len(body(client.get(status))["links"]) == 2
-    assert events["death"][0]["description"] == "Date of death: 09.08.2020"
+    assert events["death"][0]["summary"] == "Ada Sample"
+    assert (
+        events["death"][0]["description"]
+        == "<b>Date of death:</b> 09.08.2020<br><b>Origin:</b> korin"
+    )
     body(
         client.put(
             f"/api/people/{first}",
@@ -460,16 +479,33 @@ def check_calendar_series(client):
     assert body(client.get(status + "/birth"))["title"] == "Ada Example"
     update = {
         **match,
-        "entry": {**match["entry"], "name": "Ada Changed (Early)", "day": "1946-06-07"},
+        "entry": {**match["entry"], "name": "Ada Changed", "day": "1946-06-07"},
     }
     body(client.post(f"{base}/update", json={**update, "etag": '"stale"'}), 409)
     assert client.post(f"{base}/update", json=update).status_code == 204
     assert (
         events["birth"][0]["description"]
-        == "Date of birth: 07.06.1946\n\nKeep this note."
+        == "<b>Date of birth:</b> 07.06.1946<br><b>Origin:</b> korin<br>Keep this note."
     )
     assert events["birth"][0]["start"] == {"date": "2025-06-07"}
-    assert client.delete(status + "/birth/original").status_code == 204
+    deletion = status + "/birth/original"
+    version = {"If-Match": '"second"'}
+    body(
+        client.delete(deletion), 422
+    )  # A legacy unlink request cannot delete remotely.
+    body(client.delete(status + "/birth/wrong", headers=version), 409)
+    body(client.delete(deletion, headers={"If-Match": '"first"'}), 409)
+    service.connection.calendars["birth"] = "different"
+    body(client.delete(deletion, headers=version), 409)
+    service.connection.calendars["birth"] = "birth"
+    events["birth"][0]["locked"] = True
+    body(client.delete(deletion, headers=version), 409)
+    events["birth"][0]["locked"] = False
+    body(client.delete(deletion, headers=version), 503)
+    assert len(body(client.get(status))["links"]) == 2
+    fail_delete = False
+    assert client.delete(deletion, headers=version).status_code == 204
+    assert not events["birth"]
     assert [item["entry"]["kind"] for item in body(client.get(status))["links"]] == [
         "death"
     ]
@@ -480,4 +516,16 @@ def check_calendar_series(client):
         )
     )
     body(client.post(f"{base}/create", json=match["entry"]), 409)
-    assert writes == ["POST", "PATCH"]
+    assert writes == ["POST", "PATCH", "DELETE"]
+
+    # Recover after a remote deletion and re-create the series with a fresh ID.
+    old_id = events["death"].pop()["id"]
+    assert body(client.get(status + "/death")) is None
+    path = f"{status}/death/{old_id}"
+    body(client.delete(path, headers={"If-Match": '"new"'}), 409)
+    assert client.delete(path, headers={"If-Match": "missing"}).status_code == 204
+    assert not body(client.get(status))["links"]
+    client.headers["Creation-Id"] = str(uuid4())
+    assert client.post(f"{base}/create", json=death).status_code == 204
+    assert events["death"][0]["id"] != old_id
+    assert writes == ["POST", "PATCH", "DELETE", "POST"]

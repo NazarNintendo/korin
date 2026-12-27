@@ -21,7 +21,7 @@ test("review a series, warn about edits and keep death independent", async ({
   const death = calendarEntry(person, "death")!;
   const series: Series = {
     event_id: "parent",
-    title: "Ada Early",
+    title: "Ada Sample (Early)",
     day: birth.day,
     start: "2026-05-06",
     url: "https://calendar.google.com/calendar/event?eid=sample",
@@ -42,6 +42,7 @@ test("review a series, warn about edits and keep death independent", async ({
         ]);
         links.push({ entry: birth, series });
       } else if (path === "/calendar/create") {
+        expect(req.headers()["creation-id"]).toBeTruthy();
         expect(req.postDataJSON()).toEqual(death);
         links.push({
           entry: death,
@@ -53,6 +54,13 @@ test("review a series, warn about edits and keep death independent", async ({
             start: "2026-08-09",
           },
         });
+      } else if (path === "/calendar/people/fixture/death/death") {
+        expect(req.method()).toBe("DELETE");
+        expect(req.headers()["if-match"]).toBe("second");
+        links.splice(
+          links.findIndex(({ entry }) => entry.kind === "death"),
+          1,
+        );
       } else throw new Error("Unexpected mutation");
       return route.fulfill({ status: 204 });
     }
@@ -72,7 +80,10 @@ test("review a series, warn about edits and keep death independent", async ({
       return send({ connected: true, links });
     if (path === "/calendar/people/fixture/birth") return send(series);
     if (path === "/calendar/people/fixture/death")
-      return send(links.find(({ entry }) => entry.kind === "death")?.series);
+      return send({
+        ...links.find(({ entry }) => entry.kind === "death")?.series,
+        etag: "second",
+      });
     if (path === "/calendar/review/birth")
       return send({
         people: [{ entry: birth, aliases: [] }],
@@ -99,12 +110,15 @@ test("review a series, warn about edits and keep death independent", async ({
     .locator(".calendar-add")
     .filter({ has: addDeath });
   await expect(addDeath).toBeDisabled();
+  await expect(deathTooltipTrigger).toHaveCSS("cursor", "not-allowed");
+  await expect(addDeath.locator("svg.lucide-link-2-off")).toBeVisible();
   await deathTooltipTrigger.focus();
   await expect(page.getByRole("tooltip")).toHaveText(
     "Enter an exact death date with day, month and year.",
   );
   person.death = deathDate;
   await page.reload();
+  await expect(addDeath.locator("svg.lucide-link-2")).toBeVisible();
   await button("Google Calendar settings").click();
   await button("Review birthdays").click();
   await expect(button("Link selected (0)")).toBeDisabled();
@@ -112,7 +126,7 @@ test("review a series, warn about edits and keep death independent", async ({
   await page.getByRole("checkbox", { name: "Show all" }).check();
   await expect(page.getByText("Other 0")).toBeVisible();
   await page
-    .getByRole("combobox", { name: "Link Ada Early to" })
+    .getByRole("combobox", { name: "Link Ada Sample (Early) to" })
     .selectOption(person.id);
   await expect(button("Link selected (1)")).toBeInViewport();
   expect(writes).toEqual([]);
@@ -121,10 +135,12 @@ test("review a series, warn about edits and keep death independent", async ({
     name: "View birthday in Google Calendar",
   });
   await expect(event).toHaveAttribute("href", series.url);
-  await expect(page.getByText("Review differences")).toHaveCount(0);
+  await expect(page.getByText("Review differences")).toHaveCount(1);
   await addDeath.click();
   await button("New series…").click();
-  await expect(page.getByText("Date of death: 09.08.2020")).toBeVisible();
+  const notes = page.locator(".calendar-notes");
+  await expect(notes).toContainText("Date of death: 09.08.2020");
+  await expect(notes).toContainText("Origin: korin");
   await button("Create series").click();
   await expect(
     page.getByRole("link", {
@@ -139,22 +155,48 @@ test("review a series, warn about edits and keep death independent", async ({
   await page.reload();
   await expect(page.getByText("Review differences")).toHaveCount(2);
   await expect(page.getByText(/Korin · Ada Changed.*07.06.1946/)).toBeVisible();
-  await expect(page.getByText(/Google .*Ada Early.*06.05.1945/)).toBeVisible();
+  await expect(
+    page.getByText(/Google .*Ada Sample \(Early\).*06.05.1945/),
+  ).toBeVisible();
   await page
     .getByRole("status")
     .filter({ hasText: "07.06.1946" })
     .getByRole("button", { name: "Review" })
     .click();
+  const cards = page.locator(".calendar-record");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText("Ada Changed");
+  await expect(cards.last()).toContainText("Ada Sample (Early)");
+  await expect(page.locator(".calendar-direction")).toBeVisible();
+  expect((await cards.last().boundingBox())!.y).toBeGreaterThan(
+    (await cards.first().boundingBox())!.y,
+  );
   await button("Update series…").click();
   await expect(button("Update entire series")).toBeVisible();
-  await expect(page.getByText("Date of birth: 07.06.1946")).toBeVisible();
-  await expect(
-    page.getByText(/adds it at the top if it’s missing/),
-  ).toBeVisible();
+  await expect(notes).toContainText("Date of birth: 07.06.1946");
+  await expect(notes.locator("strong")).toHaveText([
+    "Date of birth:",
+    "Origin:",
+  ]);
+  await expect(page.getByText(/Other notes and reminders/)).toBeVisible();
   await button("Cancel").click();
   await button("Close dialog").click();
+  await page.setViewportSize({ width: 1100, height: 780 });
   await button("Edit death anniversary series").click();
+  await expect(cards.last()).toContainText("Death Anniversaries");
+  expect((await cards.last().boundingBox())!.x).toBeGreaterThan(
+    (await cards.first().boundingBox())!.x,
+  );
   await button("Update series…").click();
-  await expect(page.getByText("Date of death: 09.08.2020")).toBeVisible();
+  await expect(notes).toContainText("Date of death: 09.08.2020");
+  await button("Cancel").click();
+  await button("Delete series…").click();
+  await expect(page.getByText(/all past and future occurrences/)).toBeVisible();
+  await button("Cancel").click();
   expect(writes).toEqual(["/calendar/link/birth", "/calendar/create"]);
+  await button("Delete series…").click();
+  await button("Delete entire series").click();
+  await expect(addDeath).toBeEnabled();
+  await expect(event).toBeVisible();
+  expect(writes.at(-1)).toBe("/calendar/people/fixture/death/death");
 });

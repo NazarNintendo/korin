@@ -115,6 +115,8 @@ class GoogleCalendar:
                     403, "Check the Calendar API and account permissions."
                 )
             response.raise_for_status()
+            if method == "DELETE":
+                return {}
             result = response.json()
             if isinstance(result, dict):
                 return result
@@ -259,6 +261,33 @@ class GoogleCalendar:
         )
         return [s for item in items if (s := parse_series(item, kind))]
 
+    async def current(self, kind: CalendarKind, event_id: str) -> CalendarSeries | None:
+        try:
+            series, _ = await self.event(kind, "GET", event_id)
+            return series
+        except ArchiveError as exc:
+            if exc.status != 404:
+                raise
+        # A 404 may mean the whole calendar is inaccessible. Verify access before
+        # offering to clear a link left over from an interrupted deletion.
+        await self._request(
+            "GET",
+            self._url(kind),
+            headers={"Authorization": f"Bearer {await self._access_token()}"},
+            params={"maxResults": "1", "fields": "kind"},
+        )
+        return None
+
+    async def delete_series(self, kind: CalendarKind, series: CalendarSeries) -> None:
+        await self._request(
+            "DELETE",
+            self._url(kind, series.event_id),
+            headers={
+                "Authorization": f"Bearer {await self._access_token()}",
+                "If-Match": series.etag,
+            },
+        )
+
     async def event(
         self,
         kind: CalendarKind,
@@ -276,6 +305,8 @@ class GoogleCalendar:
             headers=headers,
             json=payload,
         )
+        if method == "GET" and data.get("status") == "cancelled":
+            raise ArchiveError(404, "The linked Google Calendar series is unavailable.")
         series = parse_series(data, kind)
         if not series or (event_id and event_id != series.event_id):
             raise ArchiveError(409, "Choose a yearly all-day series.")

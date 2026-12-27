@@ -1,5 +1,5 @@
 import { request } from "./api";
-import { personName, type Person } from "./domain";
+import type { Person } from "./domain";
 import type { Translate } from "./locale";
 
 export type Kind = "birth" | "death";
@@ -33,10 +33,19 @@ export type Mode =
   | { type: "add"; entry: Entry }
   | { type: "manage"; link: Link };
 
-function call<T>(path: string, method = "GET", body?: unknown) {
+function call<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  headers?: Record<string, string>,
+) {
   return request<T>(`/calendar${path}`, {
     method,
-    headers: { "X-Korin-Calendar": "1", "Content-Type": "application/json" },
+    headers: {
+      "X-Korin-Calendar": "1",
+      "Content-Type": "application/json",
+      ...headers,
+    },
     body: JSON.stringify(body),
   });
 }
@@ -54,35 +63,36 @@ export const calendar = {
     call<Review>(`/review/${kind}${id ? "?person_id=" + id : ""}`),
   link: (kind: Kind, links: Link[]) =>
     call<void>(`/link/${kind}`, "POST", links.map(selection)),
-  create: (entry: Entry) => call<void>("/create", "POST", entry),
+  create: (entry: Entry, creationId: string) =>
+    call<void>("/create", "POST", entry, { "Creation-Id": creationId }),
   current: (entry: Entry) =>
-    call<Series>(`/people/${entry.person_id}/${entry.kind}`),
+    call<Series | null>(`/people/${entry.person_id}/${entry.kind}`),
   update: (link: Link) => call<void>("/update", "POST", selection(link)),
-  unlink: ({ entry, series }: Link) =>
+  deleteSeries: ({ entry, series }: Link, current: Series | null) =>
     call<void>(
       `/people/${entry.person_id}/${entry.kind}/${encodeURIComponent(series.event_id)}`,
       "DELETE",
+      undefined,
+      { "If-Match": current?.etag ?? "missing" },
     ),
 };
 
 export function calendarName(person: Person) {
-  const name = personName(person);
-  return person.birth_surname &&
-    person.birth_surname !== person.surname &&
-    (person.given_name || person.patronymic || person.surname)
-    ? `${name} (${person.birth_surname})`
-    : name;
+  return [person.given_name, person.patronymic, person.surname]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function calendarEntry(person: Person, kind: Kind): Entry | undefined {
   const { qualifier, start } = person[kind];
-  if (qualifier !== "exact" || !start?.month || !start.day) return;
+  const name = calendarName(person);
+  if (!name || qualifier !== "exact" || !start?.month || !start.day) return;
   const day = [
     String(start.year).padStart(4, "0"),
     String(start.month).padStart(2, "0"),
     String(start.day).padStart(2, "0"),
   ].join("-");
-  return { person_id: person.id, name: calendarName(person), day, kind };
+  return { person_id: person.id, name, day, kind };
 }
 
 export function label(kind: Kind, t: Translate) {
@@ -94,9 +104,6 @@ export function calendarTitle(kind: Kind) {
   return kind === "birth" ? "Birthdays" : "Death Anniversaries";
 }
 export const dateText = (iso: string) => iso.split("-").reverse().join(".");
-export function seriesDateLine({ day, kind }: Entry) {
-  return `Date of ${kind}: ${dateText(day)}`;
-}
 export function seriesDate(series: Series, t: Translate) {
   const annual = dateText(series.start).slice(0, 5);
   if (!series.day)
@@ -110,7 +117,7 @@ export function changed(link: Link, entry?: Entry) {
   return (
     !entry ||
     entry.day !== link.entry.day ||
-    entry.name !== link.entry.name ||
+    entry.name !== link.series.title ||
     entry.day.slice(5) !== link.series.start.slice(5) ||
     (link.series.day !== null && link.series.day !== entry.day)
   );

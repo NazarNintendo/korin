@@ -1,6 +1,7 @@
-import { ExternalLink } from "lucide-react";
+import { ArrowRight, Cake, ExternalLink, Flame, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { errorText } from "../api-errors";
+import oakMark from "../assets/korin-oak.svg?no-inline";
 import {
   calendar,
   calendarEntry,
@@ -8,14 +9,13 @@ import {
   calendarTitle,
   label,
   seriesDate,
-  seriesDateLine,
   type Link,
   type Mode,
   type Series,
 } from "../calendar";
 import { formatDate, type Person } from "../domain";
 import { useLocale } from "../locale";
-import { CalendarReview } from "./calendar-review";
+import { CalendarReview, SeriesNotes } from "./calendar-review";
 import { Button } from "./ui/button";
 import { Dialog } from "./ui/dialog";
 
@@ -215,9 +215,9 @@ function Manage({
   settings: () => void;
 }) {
   const { t, language } = useLocale();
-  const [live, setLive] = useState<Series>();
+  const [live, setLive] = useState<Series | null>();
   const [error, setError] = useState("");
-  const [action, setAction] = useState<"unlink" | "update">();
+  const [action, setAction] = useState<"delete" | "update">();
   const entry = calendarEntry(person, link.entry.kind);
   useEffect(() => {
     if (!connected) return;
@@ -245,34 +245,60 @@ function Manage({
     };
   }, [connected, link, t]);
   const series = live ?? link.series;
+  const missing = live === null;
+  const Icon = link.entry.kind === "birth" ? Cake : Flame;
   return (
     <>
-      <div>
-        <strong>Korin</strong>
-        <p>
-          {calendarName(person)} ·{" "}
-          {formatDate(person[link.entry.kind], language)}
-        </p>
-      </div>
-      <div>
-        <strong>
-          {calendarTitle(link.entry.kind)}
-          {!live && t(" (last saved)", " (останній запис)")}
-        </strong>
-        <p>
-          <a href={series.url} target="_blank" rel="noopener noreferrer">
-            {series.title || t("Untitled", "Без назви")}{" "}
-            <ExternalLink size={13} />
-          </a>{" "}
-          · {seriesDate(series, t)}
-        </p>
+      <div className="calendar-comparison">
+        <div className="calendar-record">
+          <div className="calendar-brand">
+            <img src={oakMark} width="28" height="28" alt="" />
+            Korin
+          </div>
+          <div className="calendar-name">
+            {calendarName(person) ||
+              t("No current name", "Немає поточного імені")}
+          </div>
+          <div className="calendar-date">
+            {formatDate(person[link.entry.kind], language)}
+          </div>
+        </div>
+        <ArrowRight
+          className="calendar-direction"
+          aria-label={t("Sync to", "Синхронізувати з")}
+        />
+        <div className="calendar-record">
+          <div className="calendar-brand">
+            <Icon aria-hidden />
+            {calendarTitle(link.entry.kind)}
+          </div>
+          {missing ? (
+            <div className="calendar-name">
+              {t("Series deleted", "Серію видалено")}
+            </div>
+          ) : (
+            <a
+              className="calendar-name"
+              href={series.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {series.title || t("Untitled", "Без назви")}{" "}
+              <ExternalLink size={14} aria-hidden />
+            </a>
+          )}
+          <div className="calendar-date">
+            {seriesDate(series, t)}
+            {!live && t(" (last saved)", " (останній запис)")}
+          </div>
+        </div>
       </div>
       {error && (
         <p role="alert" className="error-note">
           {error}
         </p>
       )}
-      {connected && !live && !error && (
+      {connected && live === undefined && !error && (
         <p role="status">
           {t("Checking Google Calendar…", "Перевірка Google Календаря…")}
         </p>
@@ -291,8 +317,8 @@ function Manage({
       {!entry && (
         <p>
           {t(
-            "An exact date is required to update the series.",
-            "Щоб оновити серію, потрібна точна дата.",
+            "A current name and an exact date are required to update the series.",
+            "Щоб оновити серію, потрібні поточне ім’я й точна дата.",
           )}
         </p>
       )}
@@ -309,9 +335,19 @@ function Manage({
           {t("Connect Google Calendar", "Підключити Google Календар")}
         </Button>
       )}
-      {!action ? (
-        <div className="calendar-controls">
-          {connected && (
+      {connected && !action && (
+        <div className="calendar-controls calendar-actions">
+          <Button
+            variant="danger"
+            disabled={!missing && !live?.editable}
+            onClick={() => setAction("delete")}
+          >
+            <Trash2 aria-hidden />
+            {missing
+              ? t("Remove stale link…", "Прибрати застарілий зв’язок…")
+              : t("Delete series…", "Видалити серію…")}
+          </Button>
+          {!missing && (
             <Button
               disabled={!live?.editable || !entry}
               onClick={() => setAction("update")}
@@ -319,55 +355,56 @@ function Manage({
               {t("Update series…", "Оновити серію…")}
             </Button>
           )}
-          <Button variant="outline" onClick={() => setAction("unlink")}>
-            {t("Unlink…", "Від’єднати…")}
-          </Button>
         </div>
-      ) : (
+      )}
+      {action === "update" && entry && live?.editable && (
         <>
-          {action === "update" && entry ? (
-            <>
-              <p>
-                {t(
-                  "The entire Google Calendar series will use the name and date shown above in Korin.",
-                  "Уся серія в Google Календарі використовуватиме ім’я й дату, показані вище в Korin.",
-                )}
-              </p>
-              <p>
-                {t(
-                  "Korin replaces the date line in the event notes with the line below, or adds it at the top if it’s missing. Other notes and reminders are kept.",
-                  "Korin замінить рядок із датою в описі події наведеним нижче або додасть його на початку, якщо рядка ще немає. Інші нотатки й нагадування збережуться.",
-                )}
-              </p>
-              <p>
-                <strong>{seriesDateLine(entry)}</strong>
-              </p>
-            </>
-          ) : (
-            <p>
-              {t(
-                "Remove only the link in Korin? The Google series will stay in place.",
-                "Видалити лише зв’язок у Korin? Серія в Google залишиться.",
-              )}
-            </p>
-          )}
-          <div className="calendar-controls">
+          <p>
+            {t(
+              "The entire series will use Korin’s name and date. Korin will replace or add the first two lines of the description as shown below. Other notes and reminders will stay the same.",
+              "Ім’я й дата з Korin застосуються до всієї серії. Korin замінить або додасть перші два рядки опису, як показано нижче. Решта нотаток і нагадування збережуться.",
+            )}
+          </p>
+          <SeriesNotes entry={entry} />
+          <div className="calendar-controls calendar-confirm">
             <Button variant="outline" onClick={() => setAction(undefined)}>
               {t("Cancel", "Скасувати")}
             </Button>
-            {action === "update" && entry && live ? (
-              <Button
-                onClick={() =>
-                  submit(() => calendar.update({ entry, series: live }))
-                }
-              >
-                {t("Update entire series", "Оновити всю серію")}
-              </Button>
-            ) : (
-              <Button onClick={() => submit(() => calendar.unlink(link))}>
-                {t("Unlink in Korin", "Від’єднати в Korin")}
-              </Button>
-            )}
+            <Button
+              onClick={() =>
+                submit(() => calendar.update({ entry, series: live }))
+              }
+            >
+              {t("Update entire series", "Оновити всю серію")}
+            </Button>
+          </div>
+        </>
+      )}
+      {action === "delete" && (live === null || live?.editable) && (
+        <>
+          <p className="calendar-delete-note">
+            {missing
+              ? t(
+                  "This series is already gone from Google Calendar. Remove its saved link from Korin?",
+                  "Цієї серії вже немає в Google Календарі. Видалити збережений зв’язок із Korin?",
+                )
+              : t(
+                  "Delete all past and future occurrences from Google Calendar and remove the link from Korin? The person’s record will stay in Korin.",
+                  "Видалити всі минулі й майбутні події серії з Google Календаря та прибрати зв’язок у Korin? Запис про людину залишиться в Korin.",
+                )}
+          </p>
+          <div className="calendar-controls calendar-confirm">
+            <Button variant="outline" onClick={() => setAction(undefined)}>
+              {t("Cancel", "Скасувати")}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => submit(() => calendar.deleteSeries(link, live))}
+            >
+              {missing
+                ? t("Remove stale link", "Прибрати застарілий зв’язок")
+                : t("Delete entire series", "Видалити всю серію")}
+            </Button>
           </div>
         </>
       )}

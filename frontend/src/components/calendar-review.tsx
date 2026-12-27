@@ -6,7 +6,6 @@ import {
   calendarTitle,
   dateText,
   seriesDate,
-  seriesDateLine,
   type Review,
   type Entry,
   type Kind,
@@ -21,6 +20,19 @@ type Props = {
   submit: (operation: () => Promise<void>) => void;
 };
 
+export function SeriesNotes({ entry }: { entry: Entry }) {
+  return (
+    <div className="calendar-notes">
+      <div>
+        <strong>Date of {entry.kind}:</strong> {dateText(entry.day)}
+      </div>
+      <div>
+        <strong>Origin:</strong> korin
+      </div>
+    </div>
+  );
+}
+
 export function CalendarReview({ kind, entry, submit }: Props) {
   const { t } = useLocale();
   const [data, setData] = useState<Review>();
@@ -29,6 +41,7 @@ export function CalendarReview({ kind, entry, submit }: Props) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Link[]>([]);
   const [creating, setCreating] = useState(false);
+  const [creationId] = useState(() => crypto.randomUUID());
   const [page, setPage] = useState(0);
   useEffect(() => {
     let current = true;
@@ -89,7 +102,7 @@ export function CalendarReview({ kind, entry, submit }: Props) {
           {t("New yearly series", "Нова щорічна серія")} · {calendarTitle(kind)}
         </strong>
         <p>{entry.name}</p>
-        <p>{seriesDateLine(entry)}</p>
+        <SeriesNotes entry={entry} />
         <p>
           {t(
             "All day · Free · Repeats every year",
@@ -122,7 +135,9 @@ export function CalendarReview({ kind, entry, submit }: Props) {
           <Button variant="outline" onClick={() => setCreating(false)}>
             {t("Back", "Назад")}
           </Button>
-          <Button onClick={() => submit(() => calendar.create(entry))}>
+          <Button
+            onClick={() => submit(() => calendar.create(entry, creationId))}
+          >
             {t("Create series", "Створити серію")}
           </Button>
         </div>

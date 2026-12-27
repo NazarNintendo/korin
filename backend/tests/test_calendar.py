@@ -14,7 +14,7 @@ from korin.calendar_events import (
     new_event,
     parse_series,
 )
-from korin.google_calendar import API, TOKEN, GoogleCalendar, OAuthClient
+from korin.google_calendar import API, TOKEN, Connection, GoogleCalendar, OAuthClient
 from korin.models import CalendarEntry, Person
 from korin.storage import ArchiveError
 
@@ -122,11 +122,22 @@ def test_ignore_instances_and_unrelated_events(changes):
 
 def test_create_and_update_calendar_format():
     entry = CalendarEntry.for_person(person(), "birth")
-    assert entry.name == "Олена Юріївна Навчальна (Умовна)"
-    event = new_event(entry, 2026)
+    assert entry.name == "Олена Юріївна Навчальна"
+    assert (
+        CalendarEntry.for_person(
+            person(given_name=None, patronymic=None, surname=None), "birth"
+        )
+        is None
+    )
+    creation = uuid4()
+    event = new_event(entry, 2026, creation)
     assert event["start"] == {"date": "2028-02-29"}
     assert event["end"] == {"date": "2028-03-01"}
-    assert event["description"] == "Date of birth: 29.02.1980"
+    assert (
+        event["description"]
+        == "<b>Date of birth:</b> 29.02.1980<br><b>Origin:</b> korin"
+    )
+    assert parse_series(master(**event), "birth").day == entry.day
     assert event["recurrence"] == ["RRULE:FREQ=YEARLY"]
     assert event["transparency"] == "transparent"
     assert event["reminders"] == {
@@ -134,12 +145,85 @@ def test_create_and_update_calendar_format():
         "overrides": [{"method": "popup", "minutes": m} for m in (9540, 900, 0)],
     }
     death = entry.model_copy(update={"kind": "death", "day": date(2020, 12, 31)})
-    assert new_event(entry, 2027)["id"] == event["id"] != new_event(death, 2027)["id"]
+    assert (
+        new_event(entry, 2027, creation)["id"]
+        == event["id"]
+        != new_event(death, 2027, creation)["id"]
+    )
+    assert new_event(entry, 2027, uuid4())["id"] != event["id"]
     changes = event_fields(death, 2025, "Date of death: 18.11.2021\r\n\r\nExtra notes")
-    assert changes["description"] == "Date of death: 31.12.2020\r\n\r\nExtra notes"
+    assert (
+        changes["description"]
+        == "<b>Date of death:</b> 31.12.2020<br><b>Origin:</b> korin<br>Extra notes"
+    )
     assert changes["end"] == {"date": "2026-01-01"}
     assert "reminders" not in changes
     assert not parse_series(master(attendees=[{}]), "birth").editable
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "<b>Date of birth:</b> 07.08.1970<br><b>Origin:</b> Google form<br>",
+        "<strong>Date of birth:</strong>&nbsp;07.08.1970<BR/><b>Origin:</b> korin<br />",
+        "**Date of birth:** 07.08.1970  \n**Origin:** Google form\n",
+        "Date of birth: 07.08.1970\r\n",
+        "<div>Date of birth: 07.08.1970</div><div>Origin: Google form</div>",
+        "",
+    ],
+)
+def test_sync_replaces_managed_lines_and_keeps_form_comments(header):
+    entry = CalendarEntry.for_person(person(), "birth")
+    comment = "A &amp; B<br>Another <i>note</i><br>Origin: family archive"
+    before = header + comment
+    assert parse_series(master(description=before), "birth").day == (
+        date(1970, 8, 7) if header else None
+    )
+    updated = event_fields(entry, 2024, before)
+    assert updated["description"] == (
+        "<b>Date of birth:</b> 29.02.1980<br><b>Origin:</b> korin<br>" + comment
+    )
+    assert event_fields(entry, 2024, updated["description"]) == updated
+
+
+def test_comment_can_quote_a_managed_line():
+    entry = CalendarEntry.for_person(person(), "birth")
+    header = "<b>Date of birth:</b> 29.02.1980<br><b>Origin:</b> "
+    comment = "<br>From the old invitation:<br>Origin: Google form<br>Date of birth: 12.12.1980"
+    description = header + "Google form" + comment
+    synced = event_fields(entry, 2028, description)["description"]
+    assert synced == header + "korin" + comment
+    assert event_fields(entry, 2028, synced)["description"] == synced
+
+
+def test_delete_sends_version_to_google_and_accepts_empty_response(tmp_path):
+    replies = [412, 204]
+
+    def handle(request: httpx.Request):
+        assert request.method == "DELETE"
+        assert str(request.url) == API + "/calendars/birth/events/testseries"
+        assert request.headers["if-match"] == '"1"'
+        assert request.headers["authorization"] == "Bearer test"
+        return httpx.Response(replies.pop(0))
+
+    async def verify():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            google = GoogleCalendar(http, tmp_path)
+            google.connection = Connection(
+                client_id="fixture",
+                client_secret="fixture",
+                refresh_token="fake",
+                calendars={"birth": "birth", "death": "death"},
+            )
+            google._cache({"access_token": "test"})
+            series = parse_series(master(), "birth")
+            with pytest.raises(ArchiveError) as err:
+                await google.delete_series("birth", series)
+            assert err.value.status == 409
+            await google.delete_series("birth", series)
+            assert not replies
+
+    asyncio.run(verify())
 
 
 def test_oauth_state_pagination_refresh_and_disconnect(tmp_path):

@@ -87,11 +87,20 @@ async def check_calendar_entry(
     person = await get_person(tx, person_id)
     if CalendarEntry.for_person(person, entry.kind) != entry:
         raise ArchiveError(409, "Review the current name and exact date in Korin.")
+    await check_calendar_link(tx, person_id, entry.kind, previous)
+
+
+async def check_calendar_link(
+    tx: AsyncManagedTransaction,
+    person_id: str,
+    kind: CalendarKind,
+    previous: CalendarLink | None,
+) -> None:
     current = next(
         (
             link
             for link in await calendar_links(tx, person_id)
-            if link.entry.kind == entry.kind
+            if link.entry.kind == kind
         ),
         None,
     )
@@ -109,9 +118,7 @@ async def save_calendar_links(
         entry = link.entry
         await check_calendar_entry(tx, entry, previous)
         if previous:
-            await unlink_calendar(
-                tx, str(entry.person_id), entry.kind, previous.series.event_id
-            )
+            await unlink_calendar(tx, previous)
         taken = await rows(
             tx,
             "MATCH (s:CalendarSeries {calendar_id: $calendar, event_id: $event}) "
@@ -135,9 +142,9 @@ async def save_calendar_links(
         ).consume()
 
 
-async def unlink_calendar(
-    tx: AsyncManagedTransaction, person_id: str, kind: CalendarKind, event_id: str
-) -> None:
+async def unlink_calendar(tx: AsyncManagedTransaction, previous: CalendarLink) -> None:
+    person_id = str(previous.entry.person_id)
+    await check_calendar_link(tx, person_id, previous.entry.kind, previous)
     await one(
         tx,
         "MATCH (:Person {id: $person})-[r:HAS_SERIES]->"
@@ -145,8 +152,8 @@ async def unlink_calendar(
         "DELETE r, s RETURN 1 AS removed",
         lambda _: None,
         person=person_id,
-        kind=kind,
-        event=event_id,
+        kind=previous.entry.kind,
+        event=previous.series.event_id,
     )
 
 

@@ -142,12 +142,12 @@ class CalendarEntry(Model):
             for part in (person.given_name, person.patronymic, person.surname)
             if part
         )
-        if person.birth_surname and person.birth_surname != person.surname:
-            name = f"{name} ({person.birth_surname})" if name else person.birth_surname
+        if not name:
+            return None
         return cls(
             person_id=person.id,
             kind=kind,
-            name=name or person.aliases[0],
+            name=name,
             day=date(point.year, point.month, point.day),
         )
 

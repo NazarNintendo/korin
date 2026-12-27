@@ -1,4 +1,12 @@
-import { Cake, ExternalLink, Flame, Pencil, Settings } from "lucide-react";
+import {
+  Cake,
+  ExternalLink,
+  Flame,
+  Link2,
+  Link2Off,
+  Pencil,
+  Settings,
+} from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   calendar,
@@ -85,17 +93,22 @@ export function CalendarPanel({ person }: { person: Person }) {
           const name = label(kind, t);
           const Icon = kind === "birth" ? Cake : Flame;
           const why =
-            kind === "birth"
-              ? t(
-                  "Enter an exact birth date with day, month and year.",
-                  "Укажіть точну дату народження з днем, місяцем і роком.",
-                )
-              : person.life_status === "living"
-                ? t("This person is living.", "Ця людина жива.")
-                : t(
-                    "Enter an exact death date with day, month and year.",
-                    "Укажіть точну дату смерті з днем, місяцем і роком.",
-                  );
+            kind === "death" && person.life_status === "living"
+              ? t("This person is living.", "Ця людина жива.")
+              : !calendarName(person)
+                ? t(
+                    "Enter a given name, patronymic or surname.",
+                    "Укажіть ім’я, по батькові або прізвище.",
+                  )
+                : kind === "birth"
+                  ? t(
+                      "Enter an exact birth date with day, month and year.",
+                      "Укажіть точну дату народження з днем, місяцем і роком.",
+                    )
+                  : t(
+                      "Enter an exact death date with day, month and year.",
+                      "Укажіть точну дату смерті з днем, місяцем і роком.",
+                    );
           const view = t(
             `View ${name.toLowerCase()} in Google Calendar`,
             `Відкрити «${name}» у Google Календарі`,
@@ -103,6 +116,10 @@ export function CalendarPanel({ person }: { person: Person }) {
           const edit = t(
             `Edit ${name.toLowerCase()} series`,
             `Редагувати серію «${name}»`,
+          );
+          const add = t(
+            `Add ${name.toLowerCase()} to Google Calendar`,
+            `Додати «${name}» у Google Календар`,
           );
           return (
             <div key={kind}>
@@ -140,13 +157,11 @@ export function CalendarPanel({ person }: { person: Person }) {
                     aria-describedby={entry ? undefined : `reason-${kind}`}
                   >
                     <Button
-                      size="small"
-                      variant="outline"
+                      size="icon"
+                      variant="ghost"
                       disabled={!entry || !state}
-                      aria-label={t(
-                        `Add ${name.toLowerCase()} to Google Calendar`,
-                        `Додати «${name}» у Google Календар`,
-                      )}
+                      title={entry && state ? add : undefined}
+                      aria-label={add}
                       aria-describedby={entry ? undefined : `reason-${kind}`}
                       onClick={() =>
                         entry &&
@@ -157,7 +172,11 @@ export function CalendarPanel({ person }: { person: Person }) {
                         )
                       }
                     >
-                      {t("Add", "Додати")}
+                      {entry && state ? (
+                        <Link2 aria-hidden />
+                      ) : (
+                        <Link2Off aria-hidden />
+                      )}
                     </Button>
                     {!entry && (
                       <span role="tooltip" id={`reason-${kind}`}>

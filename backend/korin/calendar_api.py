@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import Field
 
@@ -22,6 +22,7 @@ from .repository import (
     calendar_links,
     calendar_people,
     check_calendar_entry,
+    check_calendar_link,
     get_person,
     save_calendar_links,
     unlink_calendar,
@@ -199,11 +200,16 @@ async def link_existing(
 
 
 @router.post("/create", status_code=204)
-async def create(entry: CalendarEntry, repo: Repo, google: Google) -> None:
+async def create(
+    entry: CalendarEntry,
+    repo: Repo,
+    google: Google,
+    creation_id: Annotated[UUID | None, Header()] = None,
+) -> None:
     await repo.write(check_calendar_entry, entry, None)
     calendar_id = google.calendar_id(entry.kind)
     year = datetime.now(ZoneInfo("Europe/Kyiv")).year
-    payload = new_event(entry, year)
+    payload = new_event(entry, year, creation_id)
     person = await repo.read(get_person, str(entry.person_id))
     keys = name_keys(person, entry)
     for series in await google.series(entry.kind):
@@ -231,10 +237,9 @@ async def existing(
 @router.get("/people/{person_id}/{kind}")
 async def fetch_series(
     person_id: UUID, kind: CalendarKind, repo: Repo, google: Google
-) -> CalendarSeries:
+) -> CalendarSeries | None:
     link = await existing(repo, google, person_id, kind)
-    series, _ = await google.event(kind, "GET", link.series.event_id)
-    return series
+    return await google.current(kind, link.series.event_id)
 
 
 @router.post("/update", status_code=204)
@@ -260,7 +265,23 @@ async def update(selection: Selection, repo: Repo, google: Google) -> None:
 
 
 @router.delete("/people/{person_id}/{kind}/{event_id}", status_code=204)
-async def unlink(
-    person_id: UUID, kind: CalendarKind, event_id: str, repo: Repo, google: Google
+async def delete_series(
+    person_id: UUID,
+    kind: CalendarKind,
+    event_id: str,
+    repo: Repo,
+    google: Google,
+    if_match: Annotated[str, Header(min_length=1)],
 ) -> None:
-    await repo.write(unlink_calendar, str(person_id), kind, event_id)
+    previous = await existing(repo, google, person_id, kind)
+    if previous.series.event_id != event_id:
+        raise ArchiveError(409, CHANGED)
+    series = await google.current(kind, event_id)
+    if series is not None:
+        if not series.editable or series.etag != if_match:
+            raise ArchiveError(409, CHANGED)
+        await repo.write(check_calendar_link, str(person_id), kind, previous)
+        await google.delete_series(kind, series)
+    elif if_match != "missing":
+        raise ArchiveError(409, CHANGED)
+    await repo.write(unlink_calendar, previous)
