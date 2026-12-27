@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from neo4j import GraphDatabase
 
+from korin.google_calendar import Connection
 from korin.main import app
 
 pytestmark = pytest.mark.integration
@@ -18,7 +19,7 @@ def body(response, status=200):
     return response.json()
 
 
-def test_archive_with_real_neo4j(monkeypatch):
+def test_archive_with_real_neo4j(monkeypatch, tmp_path):
     if os.environ.get("KORIN_INTEGRATION") != "isolated-empty":
         pytest.skip(
             "Set KORIN_INTEGRATION=isolated-empty for a fresh disposable database."
@@ -28,6 +29,7 @@ def test_archive_with_real_neo4j(monkeypatch):
         "Set the isolated database password explicitly."
     )
     monkeypatch.delenv("NEO4J_DATABASE", raising=False)
+    monkeypatch.setenv("KORIN_CALENDAR_DIR", str(tmp_path))
 
     # Seed an old-format record before the application runs its migrations.
     legacy_id = str(uuid4())
@@ -342,3 +344,140 @@ def test_archive_with_real_neo4j(monkeypatch):
         assert restored["birth"]["qualifier"] == "circa"
         assert restored["birth"]["start"] == {"year": 1850, "month": None, "day": None}
         assert restored["death"]["qualifier"] == "unknown"
+        check_calendar_series(client)
+
+
+def check_calendar_series(client):
+    def exact(year, month, day):
+        return {
+            "qualifier": "exact",
+            "start": {"year": year, "month": month, "day": day},
+        }
+
+    fields = {
+        "sex": "female",
+        "surname": "Sample",
+        "given_name": "Ada",
+        "birth_surname": "Early",
+        "aliases": ["Ada Example"],
+        "life_status": "deceased",
+        "birth": exact(1945, 5, 6),
+        "death": exact(2020, 8, 9),
+    }
+    first = body(client.post("/api/people", json=fields), 201)["id"]
+    second = body(
+        client.post("/api/people", json={**fields, "given_name": "Other"}), 201
+    )["id"]
+    events = {
+        "birth": [
+            {
+                "summary": "Ada Example",
+                "start": {"date": "2025-05-06"},
+                "end": {"date": "2025-05-07"},
+                "description": "Date of birth: 06.05.1945\n\nKeep this note.",
+                "id": "original",
+                "etag": '"first"',
+                "recurrence": ["RRULE:FREQ=YEARLY"],
+                "htmlLink": "https://calendar.google.com/calendar/event?eid=sample",
+            },
+        ],
+        "death": [],
+    }
+    writes = []
+
+    async def google(method, url, **kwargs):
+        path = url.split("/calendars/")[1].split("/")
+        bucket = events[path[0]]
+        if method == "GET":
+            if len(path) == 2:
+                assert kwargs["params"]["singleEvents"] == "false"
+                return {"items": bucket}
+            return next(event for event in bucket if event["id"] == path[2])
+        writes.append(method)
+        if method == "POST":
+            assert path[0] == "death"
+            bucket.append(
+                {
+                    **kwargs["json"],
+                    "etag": '"new"',
+                    "htmlLink": "https://calendar.google.com/calendar/event?eid=new",
+                }
+            )
+        else:
+            assert method == "PATCH" and path[2] == "original"
+            assert kwargs["headers"]["If-Match"] == '"first"'
+            bucket[0].update(kwargs["json"], etag='"second"')
+        return bucket[-1]
+
+    base = "/api/calendar"
+    status = f"{base}/people/{first}"
+    body(client.get(status), 403)
+    client.headers["X-Korin-Calendar"] = "1"
+    assert body(client.get(status)) == {"connected": False, "links": []}
+    service = app.state.calendar
+    service.connection = Connection(
+        client_id="local",
+        client_secret="fixture",
+        refresh_token="fake",
+        calendars={"birth": "birth", "death": "death"},
+    )
+    service._cache({"access_token": "fixture"})
+    service._request = google
+    review = body(client.get(f"{base}/review/birth"))
+    assert len(review["choices"]) == 1
+    assert {"person_id": first, "reason": "strong"} in review["choices"][0]["matches"]
+
+    def entry(review, person_id):
+        return next(
+            row["entry"]
+            for row in review["people"]
+            if row["entry"]["person_id"] == person_id
+        )
+
+    match = {"entry": entry(review, first), "event_id": "original", "etag": '"first"'}
+    other = {**match, "entry": entry(review, second)}
+    url = f"{base}/link/birth"
+    body(client.post(url, json=[match, other]), 409)
+    assert body(client.get(status))["links"] == []
+    assert client.post(url, json=[match]).status_code == 204
+    body(client.post(url, json=[other]), 409)
+    assert body(client.get(f"{base}/review/birth"))["choices"] == []
+    assert not writes
+    death = entry(
+        body(client.get(f"{base}/review/death", params={"person_id": first})), first
+    )
+    assert client.post(f"{base}/create", json=death).status_code == 204
+    body(client.post(f"{base}/create", json=death), 409)
+    assert len(body(client.get(status))["links"]) == 2
+    assert events["death"][0]["description"] == "Date of death: 09.08.2020"
+    body(
+        client.put(
+            f"/api/people/{first}",
+            json={**fields, "surname": "Changed", "birth": exact(1946, 6, 7)},
+        )
+    )
+    assert writes == ["POST"]
+    assert body(client.get(status + "/birth"))["title"] == "Ada Example"
+    update = {
+        **match,
+        "entry": {**match["entry"], "name": "Ada Changed (Early)", "day": "1946-06-07"},
+    }
+    body(client.post(f"{base}/update", json={**update, "etag": '"stale"'}), 409)
+    assert client.post(f"{base}/update", json=update).status_code == 204
+    assert (
+        events["birth"][0]["description"]
+        == "Date of birth: 07.06.1946\n\nKeep this note."
+    )
+    assert events["birth"][0]["start"] == {"date": "2025-06-07"}
+    assert client.delete(status + "/birth/original").status_code == 204
+    assert [item["entry"]["kind"] for item in body(client.get(status))["links"]] == [
+        "death"
+    ]
+    body(
+        client.put(
+            f"/api/people/{first}",
+            json={**fields, "birth": {"qualifier": "circa", "start": {"year": 1945}}},
+        )
+    )
+    body(client.post(f"{base}/create", json=match["entry"]), 409)
+    assert writes == ["POST", "PATCH"]

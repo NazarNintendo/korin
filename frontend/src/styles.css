@@ -61,6 +61,7 @@ button {
   color: inherit;
 }
 button:focus-visible,
+a.button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
@@ -814,8 +815,8 @@ button svg {
   background: #704459;
 }
 .card-marker[data-marker="living"] {
-  color: #f8dcbc;
-  background: #6d4b3c;
+  color: #c6e9d1;
+  background: #355446;
 }
 .card-marker[data-marker="deceased"] {
   color: #e9dce9;
@@ -1052,6 +1053,8 @@ button svg {
   border-inline-start: 2px solid var(--outline);
   color: var(--muted);
 }
+.calendar-dialog a,
+.identity-birthplace a,
 .biography-markdown a {
   color: var(--gold);
 }
@@ -1081,6 +1084,74 @@ button svg {
   font-size: 14px;
   color: var(--muted);
   margin-left: 5px;
+}
+.calendar-panel {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 15px;
+}
+.calendar-row,
+.calendar-kind,
+.calendar-controls,
+.calendar-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.calendar-row {
+  justify-content: space-between;
+  min-height: 39px;
+}
+.calendar-kind svg {
+  color: var(--muted);
+  flex: none;
+}
+.calendar-panel .button {
+  font-size: 14px;
+}
+.calendar-panel .button-icon {
+  width: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  color: var(--muted);
+}
+.calendar-add {
+  position: relative;
+}
+.calendar-add button:disabled {
+  pointer-events: none;
+}
+.calendar-add [role="tooltip"] {
+  pointer-events: none;
+  position: absolute;
+  bottom: calc(100% + 5px);
+  right: 0;
+  width: 225px;
+  display: none;
+  border: 1px solid var(--outline);
+  padding: 8px 11px;
+  background: var(--paper);
+  border-radius: 5px;
+  box-shadow: 0 4px 12px var(--shadow);
+  z-index: 2;
+  font-size: 14px;
+}
+.calendar-add:is(:hover, :focus-within) [role="tooltip"] {
+  display: block;
+}
+.calendar-warning {
+  border-left: 2px solid var(--gold);
+  background: var(--paper);
+  padding: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.calendar-warning strong {
+  color: var(--gold);
+}
+.calendar-warning .button {
+  margin-top: 6px;
 }
 .relationship-section {
   margin-top: 25px;
@@ -1190,6 +1261,110 @@ button svg {
   color: var(--muted);
   margin: 3px 0 15px;
   overflow-wrap: anywhere;
+}
+.calendar-dialog {
+  width: min(94vw, 660px);
+  gap: 14px;
+}
+.calendar-body {
+  margin: 0;
+  padding: 0 5px 0 0;
+  border: none;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  overflow-wrap: anywhere;
+}
+.calendar-body > * {
+  flex: none;
+}
+.calendar-body .button {
+  white-space: normal;
+}
+.calendar-body .calendar-controls {
+  flex-wrap: wrap;
+}
+.calendar-setup summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.calendar-setup ol {
+  padding-left: 22px;
+}
+.calendar-setup li + li {
+  margin-top: 7px;
+}
+.calendar-setup code {
+  display: block;
+  font-size: 14px;
+  user-select: all;
+}
+.calendar-setup p {
+  margin: 12px 0;
+}
+.calendar-setup input {
+  max-width: 100%;
+}
+.calendar-filters input[type="search"] {
+  min-width: 0;
+  flex: 1;
+}
+.calendar-filters label {
+  white-space: nowrap;
+}
+.calendar-filters input[type="checkbox"] {
+  margin-right: 6px;
+}
+.calendar-choice {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: center;
+  border-top: 1px solid var(--outline);
+  padding: 12px 0;
+}
+.calendar-choice .button {
+  justify-self: end;
+}
+.calendar-source {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.calendar-choice p {
+  font-size: 14px;
+  margin-bottom: 5px;
+}
+.calendar-filters input[type="search"],
+.calendar-choice select {
+  width: 100%;
+  padding: 7px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--outline);
+  border-radius: 5px;
+}
+.calendar-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  justify-content: flex-end;
+  border-top: 1px solid var(--outline);
+  padding-top: 12px;
+}
+@media (max-width: 520px) {
+  .calendar-choice {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .calendar-choice .button {
+    justify-self: start;
+  }
 }
 .photo-viewer {
   width: min(94vw, 556px);

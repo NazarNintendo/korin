@@ -122,6 +122,52 @@ class Person(PersonFields):
     id: UUID
 
 
+CalendarKind = Literal["birth", "death"]
+
+
+class CalendarEntry(Model):
+    person_id: UUID
+    kind: CalendarKind
+    name: str
+    day: date
+
+    @classmethod
+    def for_person(cls, person: Person, kind: CalendarKind) -> Self | None:
+        value = person.birth if kind == "birth" else person.death
+        point = value.start
+        if value.qualifier != "exact" or not point or not point.month or not point.day:
+            return None
+        name = " ".join(
+            part
+            for part in (person.given_name, person.patronymic, person.surname)
+            if part
+        )
+        if person.birth_surname and person.birth_surname != person.surname:
+            name = f"{name} ({person.birth_surname})" if name else person.birth_surname
+        return cls(
+            person_id=person.id,
+            kind=kind,
+            name=name or person.aliases[0],
+            day=date(point.year, point.month, point.day),
+        )
+
+
+class CalendarSeries(Model):
+    event_id: str
+    title: str
+    start: date
+    day: date | None
+    url: str
+    etag: str
+    editable: bool
+
+
+class CalendarLink(Model):
+    calendar_id: str
+    entry: CalendarEntry
+    series: CalendarSeries
+
+
 class ParentDetails(Model):
     type: Literal["parent"] = "parent"
     kind: Literal["biological", "adoptive", "unspecified"] = "unspecified"

@@ -6,3 +6,5 @@ __pycache__
 .pytest_cache
 tests
 .env*
+.calendar-auth
+client_secret*.json

@@ -1,0 +1,160 @@
+import { test, expect } from "@playwright/test";
+import { emptyPerson, type Person } from "../src/domain";
+import { calendarEntry, type Series, type Link } from "../src/calendar";
+
+test("review a series, warn about edits and keep death independent", async ({
+  page,
+}) => {
+  test.skip(!process.env.KORIN_E2E_URL, "Use a disposable project.");
+  const person: Person = {
+    ...emptyPerson,
+    id: "fixture",
+    sex: "female",
+    given_name: "Ada",
+    surname: "Sample",
+    birth_surname: "Early",
+    life_status: "deceased",
+    birth: { qualifier: "exact", start: { year: 1945, month: 5, day: 6 } },
+    death: { qualifier: "exact", start: { year: 2020, month: 8, day: 9 } },
+  };
+  const birth = calendarEntry(person, "birth")!;
+  const death = calendarEntry(person, "death")!;
+  const series: Series = {
+    event_id: "parent",
+    title: "Ada Early",
+    day: birth.day,
+    start: "2026-05-06",
+    url: "https://calendar.google.com/calendar/event?eid=sample",
+    etag: "first",
+    editable: true,
+  };
+  const links: Link[] = [];
+  const writes: string[] = [];
+  await page.route("**/api/**", async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname.slice(4);
+    const send = (json: unknown) => route.fulfill({ json });
+    if (req.method() !== "GET") {
+      writes.push(path);
+      if (path === "/calendar/link/birth") {
+        expect(req.postDataJSON()).toEqual([
+          { entry: birth, event_id: "parent", etag: "first" },
+        ]);
+        links.push({ entry: birth, series });
+      } else if (path === "/calendar/create") {
+        expect(req.postDataJSON()).toEqual(death);
+        links.push({
+          entry: death,
+          series: {
+            ...series,
+            event_id: "death",
+            title: death.name,
+            day: death.day,
+            start: "2026-08-09",
+          },
+        });
+      } else throw new Error("Unexpected mutation");
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/home") return send({ id: person.id });
+    if (path === "/stats") return send({ people: 1, generations: 1 });
+    if (path === "/graph/fixture" || path.endsWith("/relationships"))
+      return send({
+        people: [person],
+        relationships: [],
+        generations: 1,
+        more: [],
+        limited: false,
+        collapsible: [],
+      });
+    if (path.endsWith("/photo")) return route.fulfill({ status: 204 });
+    if (path === "/calendar/people/fixture")
+      return send({ connected: true, links });
+    if (path === "/calendar/people/fixture/birth") return send(series);
+    if (path === "/calendar/people/fixture/death")
+      return send(links.find(({ entry }) => entry.kind === "death")?.series);
+    if (path === "/calendar/review/birth")
+      return send({
+        people: [{ entry: birth, aliases: [] }],
+        choices: [
+          { series, matches: [{ person_id: person.id, reason: "strong" }] },
+          ...Array.from({ length: 5 }, (_, i) => ({
+            series: { ...series, event_id: "other" + i, title: "Other " + i },
+            matches: [],
+          })),
+        ],
+      });
+    if (path === "/calendar/review/death")
+      return send({ people: [{ entry: death, aliases: [] }], choices: [] });
+    throw new Error("Unexpected route " + path);
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.setViewportSize({ width: 390, height: 710 });
+  const deathDate = person.death;
+  person.death = emptyPerson.death;
+  await page.goto("/");
+  const addDeath = button("Add death anniversary to Google Calendar");
+  const deathTooltipTrigger = page
+    .locator(".calendar-add")
+    .filter({ has: addDeath });
+  await expect(addDeath).toBeDisabled();
+  await deathTooltipTrigger.focus();
+  await expect(page.getByRole("tooltip")).toHaveText(
+    "Enter an exact death date with day, month and year.",
+  );
+  person.death = deathDate;
+  await page.reload();
+  await button("Google Calendar settings").click();
+  await button("Review birthdays").click();
+  await expect(button("Link selected (0)")).toBeDisabled();
+  await expect(page.getByText("Other 0")).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "Show all" }).check();
+  await expect(page.getByText("Other 0")).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Link Ada Early to" })
+    .selectOption(person.id);
+  await expect(button("Link selected (1)")).toBeInViewport();
+  expect(writes).toEqual([]);
+  await button("Link selected (1)").click();
+  const event = page.getByRole("link", {
+    name: "View birthday in Google Calendar",
+  });
+  await expect(event).toHaveAttribute("href", series.url);
+  await expect(page.getByText("Review differences")).toHaveCount(0);
+  await addDeath.click();
+  await button("New series…").click();
+  await expect(page.getByText("Date of death: 09.08.2020")).toBeVisible();
+  await button("Create series").click();
+  await expect(
+    page.getByRole("link", {
+      name: "View death anniversary in Google Calendar",
+    }),
+  ).toBeVisible();
+  person.surname = "Changed";
+  person.birth = {
+    qualifier: "exact",
+    start: { year: 1946, month: 6, day: 7 },
+  };
+  await page.reload();
+  await expect(page.getByText("Review differences")).toHaveCount(2);
+  await expect(page.getByText(/Korin · Ada Changed.*07.06.1946/)).toBeVisible();
+  await expect(page.getByText(/Google .*Ada Early.*06.05.1945/)).toBeVisible();
+  await page
+    .getByRole("status")
+    .filter({ hasText: "07.06.1946" })
+    .getByRole("button", { name: "Review" })
+    .click();
+  await button("Update series…").click();
+  await expect(button("Update entire series")).toBeVisible();
+  await expect(page.getByText("Date of birth: 07.06.1946")).toBeVisible();
+  await expect(
+    page.getByText(/adds it at the top if it’s missing/),
+  ).toBeVisible();
+  await button("Cancel").click();
+  await button("Close dialog").click();
+  await button("Edit death anniversary series").click();
+  await button("Update series…").click();
+  await expect(page.getByText("Date of death: 09.08.2020")).toBeVisible();
+  expect(writes).toEqual(["/calendar/link/birth", "/calendar/create"]);
+});

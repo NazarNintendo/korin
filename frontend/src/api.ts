@@ -26,7 +26,10 @@ async function archiveResponse(path: string, options: RequestInit = {}) {
   return response;
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export async function request<T>(
+  path: string,
+  options?: RequestInit,
+): Promise<T> {
   const response = await archiveResponse(path, options);
   return response.status === 204 ? (undefined as T) : await response.json();
 }

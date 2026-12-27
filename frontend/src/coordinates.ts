@@ -16,3 +16,8 @@ export function parseCoordinates(text: string): Coordinates | undefined {
 export function formatCoordinates({ latitude, longitude }: Coordinates) {
   return `${latitude}, ${longitude}`;
 }
+
+export function googleMapsUrl({ latitude, longitude }: Coordinates) {
+  const query = encodeURIComponent(`${latitude},${longitude}`);
+  return `https://www.google.com/maps/search/?api=1&query=${query}`;
+}

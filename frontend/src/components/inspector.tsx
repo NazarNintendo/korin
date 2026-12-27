@@ -9,6 +9,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { googleMapsUrl } from "../coordinates";
 import {
   formatDate,
   lifeLabel,
@@ -22,6 +23,7 @@ import {
 } from "../domain";
 import { visibleKin } from "../kinship";
 import { useLocale } from "../locale";
+import { CalendarPanel } from "./calendar-panel";
 import type { EditMode } from "./editor";
 import { PersonLifespan } from "./person-identity";
 import { sexMarkers } from "./person-markers";
@@ -95,10 +97,21 @@ export function Inspector({
                 <dl className="identity-birthplace">
                   <dt>{t("Birthplace", "Місце народження")}</dt>
                   <dd>
-                    {person.birthplace.name}
+                    <a
+                      href={googleMapsUrl(person.birthplace)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={t(
+                        "Open Google Maps in a new tab",
+                        "Відкрити Google Maps у новій вкладці",
+                      )}
+                    >
+                      {person.birthplace.name}
+                    </a>
                     <span className="birthplace-coordinates">
-                      {person.birthplace.latitude},{" "}
-                      {person.birthplace.longitude}
+                      {t("Coordinates", "Координати")}:{" "}
+                      {person.birthplace.latitude.toFixed(2)},{" "}
+                      {person.birthplace.longitude.toFixed(2)}
                     </span>
                   </dd>
                 </dl>
@@ -144,6 +157,7 @@ export function Inspector({
               </span>
             )}
           </div>
+          <CalendarPanel key={person.id} person={person} />
           {person.biography && (
             <details className="profile-biography" open>
               <summary className="section-label">

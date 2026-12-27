@@ -6,6 +6,25 @@ const review = "Review the information and try again.";
 const messages: Record<string, string> = {
   [unreachable]: "Не вдалося підключитися до архіву. Спробуйте ще раз.",
   [review]: "Перевірте введені дані й спробуйте ще раз.",
+  "Connect Google Calendar again.": "Підключіть Google Календар знову.",
+  "Check the Calendar API and account permissions.":
+    "Перевірте Calendar API та дозволи облікового запису.",
+  "The linked Google Calendar series is unavailable.":
+    "Пов’язана серія у Google Календарі недоступна.",
+  "Google Calendar is unavailable. Try again.":
+    "Google Календар недоступний. Спробуйте ще раз.",
+  "Review the current name and exact date in Korin.":
+    "Перевірте актуальне ім’я та точну дату в Korin.",
+  "Calendar links changed. Review the matches again.":
+    "Зв’язки календаря змінилися. Перевірте збіги ще раз.",
+  "This series is already linked to someone.":
+    "Ця серія вже пов’язана з іншою особою.",
+  "Choose a yearly all-day series.":
+    "Виберіть щорічну серію подій на весь день.",
+  "A matching series already exists. Review existing events.":
+    "Збіг уже є. Перевірте наявні події.",
+  "This series changed. Review it again.":
+    "Серія змінилася. Перевірте її ще раз.",
   "The archive database is temporarily unavailable.":
     "База даних архіву тимчасово недоступна.",
   "Photo storage is temporarily unavailable.":

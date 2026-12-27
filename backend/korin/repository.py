@@ -7,6 +7,9 @@ from uuid import uuid4
 from neo4j import AsyncDriver, AsyncManagedTransaction
 
 from .models import (
+    CalendarEntry,
+    CalendarKind,
+    CalendarLink,
     Details,
     Home,
     ParentDetails,
@@ -54,6 +57,96 @@ async def get_person(tx: AsyncManagedTransaction, person_id: str) -> Person:
         "MATCH (p:Person {id: $id}) RETURN properties(p) AS person",
         person_row,
         id=person_id,
+    )
+
+
+async def calendar_people(tx: AsyncManagedTransaction) -> list[Person]:
+    records = await rows(
+        tx,
+        "MATCH (p:Person) RETURN properties(p) AS person ORDER BY p.search_name, p.id",
+    )
+    return [person_row(record) for record in records]
+
+
+async def calendar_links(
+    tx: AsyncManagedTransaction, person_id: str | None = None
+) -> list[CalendarLink]:
+    records = await rows(
+        tx,
+        "MATCH (p:Person)-[:HAS_SERIES]->(s:CalendarSeries) "
+        "WHERE $person_id IS NULL OR p.id = $person_id RETURN s.payload AS payload",
+        person_id=person_id,
+    )
+    return [CalendarLink.model_validate_json(row["payload"]) for row in records]
+
+
+async def check_calendar_entry(
+    tx: AsyncManagedTransaction, entry: CalendarEntry, previous: CalendarLink | None
+) -> None:
+    person_id = str(entry.person_id)
+    person = await get_person(tx, person_id)
+    if CalendarEntry.for_person(person, entry.kind) != entry:
+        raise ArchiveError(409, "Review the current name and exact date in Korin.")
+    current = next(
+        (
+            link
+            for link in await calendar_links(tx, person_id)
+            if link.entry.kind == entry.kind
+        ),
+        None,
+    )
+    if current != previous:
+        raise ArchiveError(409, "Calendar links changed. Review the matches again.")
+
+
+async def save_calendar_links(
+    tx: AsyncManagedTransaction,
+    links: list[CalendarLink],
+    previous: CalendarLink | None = None,
+) -> None:
+    # Called under Repository.write. Never issue Google requests in a retryable transaction.
+    for link in links:
+        entry = link.entry
+        await check_calendar_entry(tx, entry, previous)
+        if previous:
+            await unlink_calendar(
+                tx, str(entry.person_id), entry.kind, previous.series.event_id
+            )
+        taken = await rows(
+            tx,
+            "MATCH (s:CalendarSeries {calendar_id: $calendar, event_id: $event}) "
+            "RETURN s.event_id LIMIT 1",
+            calendar=link.calendar_id,
+            event=link.series.event_id,
+        )
+        if taken:
+            raise ArchiveError(409, "This series is already linked to someone.")
+        await (
+            await tx.run(
+                "MATCH (p:Person {id: $person}) "
+                "CREATE (p)-[:HAS_SERIES]->(:CalendarSeries {calendar_id: $calendar, "
+                "event_id: $event, kind: $kind, payload: $payload})",
+                person=str(entry.person_id),
+                calendar=link.calendar_id,
+                event=link.series.event_id,
+                kind=entry.kind,
+                payload=link.model_dump_json(),
+            )
+        ).consume()
+
+
+async def unlink_calendar(
+    tx: AsyncManagedTransaction, person_id: str, kind: CalendarKind, event_id: str
+) -> None:
+    await one(
+        tx,
+        "MATCH (:Person {id: $person})-[r:HAS_SERIES]->"
+        "(s:CalendarSeries {kind: $kind, event_id: $event}) "
+        "DELETE r, s RETURN 1 AS removed",
+        lambda _: None,
+        person=person_id,
+        kind=kind,
+        event=event_id,
     )
 
 

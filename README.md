@@ -37,10 +37,31 @@ Korin assumes a single trusted user with access to the machine. Keep the fronten
 2. Select a card to inspect its record and open the relative actions. Choose **Add child** and optionally select an existing second parent. With **Add father**, **Add mother** or **Add parent**, a surname and an approximate birth year are enough to start an old branch.
 3. Choose **Link existing** to reuse a record. The create form also suggests possible matches by name. Search across names, birth surnames and aliases to find people anywhere in the archive, including disconnected records.
 4. Switch between **Ancestors**, **Descendants** and **Extended family**. Zoom or fit the canvas, add generations, or expand and collapse from a card. **Download PNG** exports the whole tree for the current view and branch settings at high resolution, including cards outside the canvas. **Focus** centers the view on the selected person. **Home** returns to your saved starting point.
-5. Use **Edit** for names, dates, a biography in Markdown and a birthplace. When adding or editing a person, choose **Open Google Maps** to find the birthplace in a new tab. Right-click the spot, click the coordinates to copy them, then paste them into **Latitude, longitude** and enter the **Place name**. Choose the camera button on the portrait to add or replace a photo. Use the grid and head outline to align the crop. Drag or use the arrow keys to move the photo, adjust its zoom, and set its rotation with the slider or angle field. The saved photo appears on the tree card and in the sidebar. Select the sidebar portrait to see the full saved image.
+5. Use **Edit** for names, dates, a biography in Markdown and a birthplace. When adding or editing a person, choose **Open Google Maps** to find the birthplace in a new tab. Right-click the spot, click the coordinates to copy them, then paste them into **Latitude, longitude** and enter the **Place name**. The sidebar rounds coordinates to two decimal places. Select the birthplace name to open Google Maps in a new tab with the full saved coordinates. Choose the camera button on the portrait to add or replace a photo. Use the grid and head outline to align the crop. Drag or use the arrow keys to move the photo, adjust its zoom, and set its rotation with the slider or angle field. The saved photo appears on the tree card and in the sidebar. Select the sidebar portrait to see the full saved image.
 6. Open the pencil next to a relationship to correct its details or unlink it. Both people remain in the archive after unlinking. Marriage uses a solid gold line, partnership uses dashed gold, and a crossed-out heart marks either type as ended. Adoptive parentage uses a dashed line.
 
 Choose **English** or **Українська** from the language picker in the header. Korin saves the choice in the browser.
+
+## Google Calendar (optional)
+
+Korin can link a person's birthday and death anniversary independently. Existing Forms and Apps Script submissions keep working. The archive does not need a Google connection to open or edit records.
+
+### Connect once
+
+1. Open a person's sidebar and choose the settings icon beside **Google Calendar**. Use the same local address throughout setup.
+2. In a separate Google Cloud project, [enable the Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com). Configure [Google Auth Platform](https://console.cloud.google.com/auth/overview) for your own account. For an external project in Testing, add yourself as a test user. Google limits refresh tokens for these projects to [seven days](https://developers.google.com/identity/protocols/oauth2#expiration). Use **Reconnect** if needed.
+3. [Create an OAuth client](https://console.cloud.google.com/auth/clients) of type **Web application**. Add the exact authorized redirect URI shown in Korin, normally `http://127.0.0.1:8081/api/calendar/oauth/callback`. Download the client JSON and keep it private, outside the repository.
+4. Select that JSON file in Korin, choose **Continue with Google** and sign in with the account that owns **Birthdays** and **Death Anniversaries**. The two calendars must be uniquely named secondary calendars. Korin resolves their IDs on connection. It requests [calendar list read access and event access on owned calendars](https://developers.google.com/identity/protocols/oauth2/scopes#calendar). Its backend restricts event operations to the two resolved IDs.
+
+Korin keeps the client secret and refresh token in a private file in the local `calendar_auth` Docker volume, or `backend/.calendar-auth/` for host development. The file is protected by filesystem permissions. Keep it off shared drives. Archive backups include the links in Neo4j and exclude the credentials. Reconnect after a restore. **Disconnect** removes local credentials and keeps all links and events. To revoke the grant at Google, use [Google Account connections](https://myaccount.google.com/connections).
+
+### Review and link series
+
+- In Calendar settings, choose **Review birthdays** or **Review death anniversaries**. Korin reads yearly all-day series and compares names, aliases, birth surnames and original dates locally. No people are imported. Select each person manually and choose **Link selected**. **Show all** and search include unmatched series. Leaving a row unlinked has no effect on Google.
+- In a person's sidebar, **Add** checks for existing series first. Select a series to link it or choose **New series** to review and create one. Both actions require an exact year, month and day for that event. A birthday can be linked for a deceased person. New events are free, all-day yearly series with the original date in the description and pop-ups 9,540, 900 and 0 minutes before the event. February 29 recurs only in leap years.
+- **View** opens Google's link to the series. Korin compares a changed name or date with the last saved values and shows both. **Review** or the three-dot menu checks the current Google series. Confirm **Update entire series** to replace the name and date while keeping extra notes and reminders. Special recurrence rules, guest events and locked events must be edited in Google. **Unlink in Korin** only removes the local association.
+
+Only explicit Calendar actions contact Google. If a request times out, reopen **Add** and check existing series before retrying. The same event ID is used for retries. If a person was edited during a request, review the series again before linking it.
 
 ## How records are stored
 

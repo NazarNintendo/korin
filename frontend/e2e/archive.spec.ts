@@ -117,7 +117,9 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(coordinates).toHaveAccessibleDescription(copyHint);
   await page
     .context()
-    .route(mapsURL, (route) => route.fulfill({ body: "Maps" }));
+    .route("https://www.google.com/**", (route) =>
+      route.fulfill({ body: "Maps" }),
+    );
   const newTab = page.waitForEvent("popup");
   await mapsLink.click();
   const maps = await newTab;
@@ -182,11 +184,36 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     .fill("Grew up near a **river**.");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   const inspector = page.getByRole("complementary", { name: "Person details" });
-  await expect(inspector.getByText("Example birthplace")).toBeVisible();
-  await expect(inspector.locator(".identity-birthplace")).toContainText(
-    "Example birthplace",
+  const birthplace = inspector.getByRole("link", {
+    name: "Example birthplace",
+  });
+  await expect(inspector.locator(".birthplace-coordinates")).toHaveText(
+    "Coordinates: 49.84, 24.03",
   );
-  await expect(inspector.getByText(storedCoordinates)).toBeVisible();
+  const locationTab = page.waitForEvent("popup");
+  await birthplace.click();
+  const location = await locationTab;
+  await expect(location).toHaveURL(
+    `${mapsURL}/search/?api=1&query=49.8397%2C24.0297`,
+  );
+  await location.close();
+  const calendar = inspector.getByRole("region", { name: "Google Calendar" });
+  const deathEvent = calendar.getByRole("button", {
+    name: "Add death anniversary to Google Calendar",
+  });
+  await expect(deathEvent).toBeDisabled();
+  await deathEvent.locator("..").hover();
+  await expect(calendar.getByRole("tooltip")).toHaveText(
+    "This person is living.",
+  );
+  await calendar
+    .getByRole("button", { name: "Add birthday to Google Calendar" })
+    .click();
+  await expect(dialog.getByLabel("OAuth client JSON")).toBeVisible();
+  await expect(dialog.locator("code")).toHaveText(
+    new URL("/api/calendar/oauth/callback", page.url()).href,
+  );
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
   await expect(inspector.locator(".biography-markdown strong")).toHaveText(
     "river",
   );

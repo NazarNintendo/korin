@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, closing
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
 import boto3
+import httpx
 from botocore.config import Config
 from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -16,6 +19,8 @@ from neo4j.exceptions import ServiceUnavailable, SessionExpired
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .calendar_api import router as calendar_router
+from .google_calendar import GoogleCalendar
 from .graph import adjacent, archive_stats, neighborhood
 from .migrations import migrate
 from .models import (
@@ -43,9 +48,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     database = os.environ.get("NEO4J_DATABASE", "neo4j")
     uri = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
     user = os.environ.get("NEO4J_USER", "neo4j")
-    async with AsyncGraphDatabase.driver(
-        uri, auth=(user, os.environ["NEO4J_PASSWORD"]), max_transaction_retry_time=5
-    ) as driver:
+    async with (
+        AsyncGraphDatabase.driver(
+            uri, auth=(user, os.environ["NEO4J_PASSWORD"]), max_transaction_retry_time=5
+        ) as driver,
+        httpx.AsyncClient(timeout=20) as http,
+    ):
+        app.state.calendar_lock = asyncio.Lock()
+        app.state.calendar = GoogleCalendar(
+            http, Path(os.getenv("KORIN_CALENDAR_DIR", ".calendar-auth"))
+        )
         await driver.verify_connectivity()
         await migrate(driver, database)
         app.state.repository = Repository(driver, database)
@@ -80,6 +92,7 @@ def repository(request: Request) -> Repository:
 
 Repo = Annotated[Repository, Depends(repository)]
 app = FastAPI(title="korin", version="0.1.0", lifespan=lifespan)
+app.include_router(calendar_router)
 app.add_middleware(
     TrustedHostMiddleware,
     allowed_hosts=["localhost", "127.0.0.1", "backend", "testserver"],

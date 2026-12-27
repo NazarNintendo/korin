@@ -17,3 +17,5 @@ test-results/
 backups/
 *.dump
 *.log
+.calendar-auth/
+client_secret*.json
