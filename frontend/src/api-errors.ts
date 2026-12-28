@@ -75,6 +75,10 @@ const messages: Record<string, string> = {
   "Relationship details do not match the selected action.":
     "Відомості про зв’язок не відповідають вибраній дії.",
   "Field required": "Заповніть це поле.",
+  "Source links must not contain credentials.":
+    "Видаліть облікові дані з посилання на джерело.",
+  "Use YYYY-MM-DD for the research date.":
+    "Укажіть дату дослідження у форматі РРРР-ММ-ДД.",
 };
 
 const fields: Record<string, string> = {
@@ -87,11 +91,16 @@ const fields: Record<string, string> = {
   birth: "народження",
   birthplace: "місце народження",
   biography: "біографія",
+  archive_reference: "архівне посилання",
+  source_url: "посилання на джерело",
+  finding: "результат дослідження",
+  researched_on: "дата дослідження",
   name: "назва",
   latitude: "широта",
   longitude: "довгота",
   death: "смерть",
   life_status: "статус життя",
+  verification_status: "статус перевірки",
   start: "початок",
   end: "кінець",
   day: "день",
@@ -124,6 +133,8 @@ function localizedIssue(message: string) {
       : `Максимальне значення — ${limit[2]}.`;
   if (message === "Input should be 'male' or 'female'")
     return "Виберіть чоловічу або жіночу стать.";
+  if (message === "Input should be 'real' or 'alleged'")
+    return "Виберіть статус перевірки.";
   return "Перевірте значення цього поля.";
 }
 

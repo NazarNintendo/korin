@@ -4,11 +4,26 @@ import {
   formatDate,
   lifeLabel,
   personAge,
+  personLabel,
   personName,
+  verificationLabel,
   type DateValue,
 } from "./domain";
+import { translation } from "./locale";
 
 describe("genealogical display", () => {
+  it("marks hypotheses independently of names and life status", () => {
+    const person = { ...emptyPerson, given_name: "Леся" };
+    expect(person.verification_status).toBe("real");
+    expect(personLabel(person)).toBe("Леся");
+    expect(verificationLabel("real", translation.uk)).toBe("Підтверджено");
+    const alleged = { ...person, verification_status: "alleged" } as const;
+    expect(personLabel(alleged)).toBe("Леся (Alleged)");
+    expect(personLabel(alleged, translation.uk)).toBe("Леся (Припущення)");
+    expect(personName(alleged)).toBe("Леся");
+    expect(lifeLabel(alleged)).toBe("Dates unknown");
+  });
+
   it("preserves qualifiers and input precision", () => {
     expect(
       formatDate({

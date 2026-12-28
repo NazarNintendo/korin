@@ -1,7 +1,7 @@
 import { Search, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { api } from "../api";
-import { lifeLabel, personName, type Person, type Sex } from "../domain";
+import { lifeLabel, personLabel, type Person, type Sex } from "../domain";
 import { useLocale } from "../locale";
 import { sexMarkers } from "./person-markers";
 import { Button } from "./ui/button";
@@ -97,7 +97,7 @@ export function SearchResults({
               className="search-result"
               onClick={() => onPick(person)}
             >
-              <strong>{personName(person, t)}</strong>
+              <strong>{personLabel(person, t)}</strong>
               <span>
                 {t(
                   sexMarkers[person.sex].label,
@@ -134,7 +134,7 @@ export function PersonPicker({
       <div className="picker-selected">
         <div>
           <span>{label}</span>
-          <strong>{personName(value, t)}</strong>
+          <strong>{personLabel(value, t)}</strong>
           <small>
             {t(sexMarkers[value.sex].label, sexMarkers[value.sex].ukrainian)} ·{" "}
             {lifeLabel(value, language)}

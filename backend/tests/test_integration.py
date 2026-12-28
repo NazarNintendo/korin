@@ -1,6 +1,6 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -33,7 +33,19 @@ def test_archive_with_real_neo4j(monkeypatch, tmp_path):
     monkeypatch.setenv("KORIN_CALENDAR_DIR", str(tmp_path))
 
     # Seed an old-format record before the application runs its migrations.
-    legacy_id = str(uuid4())
+    legacy = {
+        "id": str(uuid4()),
+        "surname": "Legacy fixture",
+        "search_name": "legacy fixture",
+    }
+    parent = {
+        "id": str(uuid4()),
+        "surname": "Parent fixture",
+        "search_name": "parent fixture",
+        "sex": "female",
+        "verification_status": "alleged",
+    }
+    edge = {"id": str(uuid4()), "kind": "unspecified"}
     with GraphDatabase.driver(
         os.environ["NEO4J_URI"],
         auth=(os.getenv("NEO4J_USER", "neo4j"), os.environ["NEO4J_PASSWORD"]),
@@ -43,17 +55,36 @@ def test_archive_with_real_neo4j(monkeypatch, tmp_path):
         )
         assert before[0]["people"] == 0, "Use a fresh disposable database."
         driver.execute_query(
-            "CREATE (:Person {id: $id, surname: 'Legacy fixture', "
-            "search_name: 'legacy fixture'})",
-            id=legacy_id,
+            "CREATE (p:Person)-[r:PARENT_OF]->(c:Person) "
+            "SET p = $parent, r = $edge, c = $legacy",
+            parent=parent,
+            edge=edge,
+            legacy=legacy,
             database_="neo4j",
         )
         with TestClient(app) as client:
-            migrated = body(client.get(f"/api/people/{legacy_id}"))
-            assert migrated["sex"] == "male"
-            assert migrated["surname"] == "Legacy fixture"
+            migrated = body(client.get(f"/api/people/{legacy['id']}"))
+            assert migrated["verification_status"] == "real"
+        # Inspect stored properties so model defaults cannot mask a missing backfill.
+        records, _, _ = driver.execute_query(
+            "MATCH (p:Person)-[r:PARENT_OF]->(c:Person) "
+            "RETURN properties(p) AS parent, properties(r) AS edge, properties(c) AS child",
+            database_="neo4j",
+        )
+        assert len(records) == 1
+        assert records[0]["parent"] == parent
+        assert records[0]["edge"] == edge
+        assert records[0]["child"] == {
+            **legacy,
+            "sex": "male",
+            "verification_status": "real",
+        }
         driver.execute_query(
-            "MATCH (p:Person {id: $id}) DELETE p", id=legacy_id, database_="neo4j"
+            "MATCH (p:Person {id: $parent})-[r:PARENT_OF]->(c:Person {id: $child}) "
+            "DELETE r, p, c",
+            parent=parent["id"],
+            child=legacy["id"],
+            database_="neo4j",
         )
 
     with TestClient(app) as client:
@@ -169,6 +200,7 @@ def test_archive_with_real_neo4j(monkeypatch, tmp_path):
                         "sex": "female",
                         "birth": {"qualifier": "circa", "start": {"year": 1850}},
                         "life_status": "deceased",
+                        "verification_status": "alleged",
                     },
                     "details": {
                         "type": "parent",
@@ -237,6 +269,9 @@ def test_archive_with_real_neo4j(monkeypatch, tmp_path):
             client.get(f"/api/graph/{child}", params={"view": "ancestors", "depth": 2})
         )
         assert {item["id"] for item in g["people"]} == {ancestor, partner, home, child}
+        assert {
+            p["id"] for p in g["people"] if p["verification_status"] == "alleged"
+        } == {ancestor}
         assert len(g["people"]) == len({item["id"] for item in g["people"]})
         assert len(g["relationships"]) == 4
         assert g["generations"] == 3
@@ -319,8 +354,10 @@ def test_archive_with_real_neo4j(monkeypatch, tmp_path):
         assert "input" not in r.json()["issues"][0]
         ancestor_record = body(client.get(f"/api/people/{ancestor}"))
         ancestor_record.pop("id")
+        ancestor_record.pop("verification_status")
         ancestor_record["sex"] = "male"
-        body(client.put(f"/api/people/{ancestor}", json=ancestor_record))
+        edited = body(client.put(f"/api/people/{ancestor}", json=ancestor_record))
+        assert edited["verification_status"] == "alleged"
         updated_parents = body(client.get(f"/api/people/{home}/relationships"))
         assert (
             next(
@@ -330,6 +367,7 @@ def test_archive_with_real_neo4j(monkeypatch, tmp_path):
             )
             == "father"
         )
+        notes = check_research_notes(client, ancestor, home)
         first, second = person("Паралельний А"), person("Паралельний Б")
         with ThreadPoolExecutor(max_workers=2) as pool:
             a = pool.submit(link, first, second)
@@ -341,11 +379,51 @@ def test_archive_with_real_neo4j(monkeypatch, tmp_path):
 
     with TestClient(app) as client:
         assert body(client.get("/api/home")) == {"id": home}
+        assert body(client.get(f"/api/people/{ancestor}/research-notes")) == notes
         restored = body(client.get(f"/api/people/{ancestor}"))
         assert restored["birth"]["qualifier"] == "circa"
         assert restored["birth"]["start"] == {"year": 1850, "month": None, "day": None}
         assert restored["death"]["qualifier"] == "unknown"
+        assert restored["verification_status"] == "alleged"
+        restored.pop("id")
+        restored["verification_status"] = "real"
+        body(client.put(f"/api/people/{ancestor}", json=restored))
+        assert (
+            body(client.get(f"/api/people/{ancestor}"))["verification_status"] == "real"
+        )
         check_calendar_series(client)
+
+
+def check_research_notes(client, person_id, other_id):
+    person_url = f"/api/people/{person_id}"
+    notes_url = f"{person_url}/research-notes"
+    missing_url = f"/api/people/{uuid4()}/research-notes"
+    before = body(client.get(person_url))
+    family = body(client.get(f"{person_url}/relationships"))
+    assert body(client.get(notes_url)) == []
+    fields = {
+        "archive_reference": "Register 42, folio 5",
+        "finding": "Possible match, check the next volume.",
+        "researched_on": "2026-06-03",
+    }
+    body(client.get(missing_url), 404)
+    body(client.post(missing_url, json=fields), 404)
+    body(client.post(notes_url, json={**fields, "source_url": "file:///private"}), 422)
+    first = body(client.post(notes_url, json=fields), 201)
+    assert str(UUID(first["id"])) == first["id"]
+    assert first == {**fields, "source_url": None, "id": first["id"]}
+    earlier = body(
+        client.post(notes_url, json={**fields, "researched_on": "2025-11-16"}), 201
+    )
+    linked = {**fields, "source_url": "https://архів.укр/метрики?аркуш=1"}
+    second = body(client.post(notes_url, json=linked), 201)
+    assert second == {**linked, "id": second["id"]}
+    expected = [*sorted([first, second], key=lambda note: note["id"]), earlier]
+    assert body(client.get(notes_url)) == expected
+    assert body(client.get(f"/api/people/{other_id}/research-notes")) == []
+    assert body(client.get(person_url)) == before
+    assert body(client.get(f"{person_url}/relationships")) == family
+    return expected
 
 
 def check_calendar_series(client):

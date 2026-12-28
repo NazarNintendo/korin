@@ -1,8 +1,16 @@
+from uuid import uuid4
+
 import pytest
 from pydantic import ValidationError
 
-from korin.models import DateValue, PersonFields
-from korin.storage import flatten_date, normalize, stored_date
+from korin.models import DateValue, PersonFields, ResearchNoteFields
+from korin.storage import (
+    flatten_date,
+    normalize,
+    person_properties,
+    person_row,
+    stored_date,
+)
 
 
 @pytest.mark.parametrize(
@@ -89,3 +97,58 @@ def test_sex_is_required_and_binary():
         PersonFields.model_validate({"surname": "Test", "sex": "unknown"})
     for sex in ("male", "female"):
         assert PersonFields.model_validate({"surname": "Test", "sex": sex}).sex == sex
+
+
+def test_person_verification_status():
+    fields = {"sex": "female", "surname": "Example"}
+    assert PersonFields.model_validate(fields).verification_status == "real"
+    for status in ("real", "alleged"):
+        person = PersonFields.model_validate({**fields, "verification_status": status})
+        properties = person_properties(str(uuid4()), person)
+        assert properties["verification_status"] == status
+        assert person_row({"person": properties}).verification_status == status
+    for invalid in ("unknown", None):
+        with pytest.raises(ValidationError, match="verification_status"):
+            PersonFields.model_validate({**fields, "verification_status": invalid})
+
+
+NOTE = {
+    "archive_reference": "  Register 42, folio 5  ",
+    "finding": "  No matching entry.\nCheck the next volume.  ",
+    "researched_on": "2024-02-29",
+}
+
+
+@pytest.mark.parametrize(
+    "url", [None, "http://archive.test", "https://архів.укр/метрики?аркуш=1"]
+)
+def test_research_note_keeps_original_link_and_trims_text(url):
+    note = ResearchNoteFields.model_validate({**NOTE, "source_url": url})
+    assert note.source_url == url
+    assert note.archive_reference == NOTE["archive_reference"].strip()
+    assert note.finding == NOTE["finding"].strip()
+    assert note.model_dump(mode="json")["researched_on"] == NOTE["researched_on"]
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("archive_reference", "  "),
+        ("archive_reference", "x" * 1001),
+        ("finding", "\n"),
+        ("finding", "x" * 12001),
+        ("source_url", ""),
+        ("source_url", "javascript:alert(1)"),
+        ("source_url", "file:///private"),
+        ("source_url", "https:archive.test"),
+        ("source_url", "https://archive.test:bad"),
+        ("source_url", "https://user:secret@archive.test"),
+        ("source_url", "https://:secret@archive.test"),
+        ("researched_on", "2025-02-29"),
+        ("researched_on", "2024-02-29T00:00:00"),
+        ("researched_on", 1709164800),
+    ],
+)
+def test_invalid_research_note(field, value):
+    with pytest.raises(ValidationError, match=field):
+        ResearchNoteFields.model_validate({**NOTE, field: value})

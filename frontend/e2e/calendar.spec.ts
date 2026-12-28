@@ -76,6 +76,7 @@ test("review a series, warn about edits and keep death independent", async ({
         collapsible: [],
       });
     if (path.endsWith("/photo")) return route.fulfill({ status: 204 });
+    if (path === "/people/fixture/research-notes") return send([]);
     if (path === "/calendar/people/fixture")
       return send({ connected: true, links });
     if (path === "/calendar/people/fixture/birth") return send(series);

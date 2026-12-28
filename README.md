@@ -42,6 +42,18 @@ Korin assumes a single trusted user with access to the machine. Keep the fronten
 
 Choose **English** or **Українська** from the language picker in the header. Korin saves the choice in the browser.
 
+### Verification status
+
+Choose **Confirmed** (`real`) when you know who a person is and how they belong in the tree. Choose **Alleged** (`alleged`) when either point is uncertain. Record the source and what still needs checking in the person's biography. The sidebar shows the status for everyone. Alleged people also carry a label on the tree, in the exported PNG, in search results and in relationship lists.
+
+Verification applies to the person. It is independent of life status and the kind of parentage. On upgrade, existing records receive `real` once. New entries default to Confirmed. Use **Edit** to change the status when you find evidence.
+
+### Research notes
+
+Open a person's sidebar and choose **+** next to **Research notes**. Enter a reference, what you found and the date you checked it. Include the volume and page or entry number so the record can be found again. You can also add an HTTP or HTTPS source link. Opening a link visits the external site.
+
+Notes are private to the local archive. Each note is a separate Neo4j record linked to one person. Saving a note leaves their personal fields, verification status and family connections unchanged. Expand a reference to read the finding. Notes are append-only, so add a follow-up if new evidence changes a conclusion. Database backups include the notes.
+
 ## Google Calendar (optional)
 
 Korin can link a person's birthday and death anniversary independently. Existing Forms and Apps Script submissions keep working. The archive does not need a Google connection to open or edit records.

@@ -8,7 +8,7 @@ import {
   parentRole,
   parentRoleLabel,
   partnerDetails,
-  personName,
+  personLabel,
   relativeActionLabel,
   type Graph,
   type Person,
@@ -97,6 +97,7 @@ function personInput(
       .map((name) => name.trim())
       .filter(Boolean),
     life_status: fields.life_status,
+    verification_status: fields.verification_status,
     birth: dateValue(fields.birth, creating),
     birthplace,
     biography: fields.biography?.trim() ? fields.biography : null,
@@ -201,12 +202,12 @@ export function Editor({
         ? t("Update this person’s record.", "Оновіть відомості про цю особу.")
         : mode.kind === "relative"
           ? t(
-              `Link a relative to ${personName(mode.person, t)}.`,
-              `Додайте родича до запису «${personName(mode.person, t)}».`,
+              `Link a relative to ${personLabel(mode.person, t)}.`,
+              `Додайте родича до запису «${personLabel(mode.person, t)}».`,
             )
           : t(
-              `${personName(mode.person, t)} and ${personName(mode.other, t)}`,
-              `${personName(mode.person, t)} і ${personName(mode.other, t)}`,
+              `${personLabel(mode.person, t)} and ${personLabel(mode.other, t)}`,
+              `${personLabel(mode.person, t)} і ${personLabel(mode.other, t)}`,
             );
 
   function selectExisting(person: Person) {
@@ -410,7 +411,7 @@ export function Editor({
                     }
                   />
                   <span>
-                    {personName(person, t)} ·{" "}
+                    {personLabel(person, t)} ·{" "}
                     {parentRoleLabel(parentRole(person.sex), t).toLowerCase()}
                   </span>
                 </label>

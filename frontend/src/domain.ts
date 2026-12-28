@@ -24,6 +24,7 @@ export const biographyLimit = 12000;
 
 export type PersonFields = {
   sex: Sex;
+  verification_status: "real" | "alleged";
   given_name: string | null;
   patronymic: string | null;
   surname: string | null;
@@ -37,6 +38,15 @@ export type PersonFields = {
 };
 
 export type Person = PersonFields & { id: string };
+
+export type ResearchNoteFields = {
+  archive_reference: string;
+  source_url: string | null;
+  finding: string;
+  researched_on: string;
+};
+
+export type ResearchNote = ResearchNoteFields & { id: string };
 
 export type ParentDetails = {
   type: "parent";
@@ -100,6 +110,7 @@ export const partnerDetails: PartnerDetails = {
 };
 export const emptyPerson: PersonFields = {
   sex: "male",
+  verification_status: "real",
   given_name: null,
   patronymic: null,
   surname: null,
@@ -129,6 +140,22 @@ export function personName(person: PersonFields, t = english): string {
     person.aliases[0] ||
     t("Unnamed person", "Особа без імені")
   );
+}
+
+export function verificationLabel(
+  status: PersonFields["verification_status"],
+  t = english,
+) {
+  return status === "alleged"
+    ? t("Alleged", "Припущення")
+    : t("Confirmed", "Підтверджено");
+}
+
+export function personLabel(person: PersonFields, t = english) {
+  const name = personName(person, t);
+  return person.verification_status === "alleged"
+    ? `${name} (${verificationLabel(person.verification_status, t)})`
+    : name;
 }
 
 export function initials(person: Person, t = english): string {

@@ -6,6 +6,8 @@ import type {
   PersonFields,
   Relationship,
   RelativeInput,
+  ResearchNote,
+  ResearchNoteFields,
   Sex,
   TreeGraph,
   View,
@@ -58,6 +60,13 @@ export const api = {
   },
   editPerson: (id: string, person: PersonFields) =>
     write<Person>(`/people/${id}`, "PUT", person),
+  researchNotes: (id: string, signal: AbortSignal) =>
+    request<ResearchNote[]>(`/people/${id}/research-notes`, {
+      signal,
+      cache: "no-store",
+    }),
+  addResearchNote: (id: string, note: ResearchNoteFields) =>
+    write<ResearchNote>(`/people/${id}/research-notes`, "POST", note),
   personPhoto: async (id: string, signal: AbortSignal) => {
     const response = await archiveResponse(`/people/${id}/photo`, { signal });
     return response.status === 204 ? null : await response.blob();

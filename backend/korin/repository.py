@@ -19,6 +19,8 @@ from .models import (
     Relationship,
     RelativeInput,
     RelativeResult,
+    ResearchNote,
+    ResearchNoteFields,
     Sex,
 )
 from .storage import (
@@ -57,6 +59,37 @@ async def get_person(tx: AsyncManagedTransaction, person_id: str) -> Person:
         "MATCH (p:Person {id: $id}) RETURN properties(p) AS person",
         person_row,
         id=person_id,
+    )
+
+
+async def research_notes(
+    tx: AsyncManagedTransaction, person_id: str
+) -> list[ResearchNote]:
+    await get_person(tx, person_id)
+    records = await rows(
+        tx,
+        "MATCH (:Person {id: $id})-[:HAS_RESEARCH_NOTE]->(n:ResearchNote) "
+        "RETURN properties(n) AS note ORDER BY n.researched_on DESC, n.id",
+        id=person_id,
+    )
+    return [ResearchNote.model_validate(record["note"]) for record in records]
+
+
+async def insert_research_note(
+    tx: AsyncManagedTransaction,
+    person_id: str,
+    note_id: str,
+    fields: ResearchNoteFields,
+) -> ResearchNote:
+    await get_person(tx, person_id)
+    return await one(
+        tx,
+        "MATCH (p:Person {id: $id}) "
+        "CREATE (p)-[:HAS_RESEARCH_NOTE]->(n:ResearchNote) "
+        "SET n = $properties RETURN properties(n) AS note",
+        lambda record: ResearchNote.model_validate(record["note"]),
+        id=person_id,
+        properties={**fields.model_dump(mode="json", exclude_none=True), "id": note_id},
     )
 
 
@@ -338,12 +371,17 @@ class Repository:
 
     async def update_person(self, person_id: str, fields: PersonFields) -> Person:
         async def update(tx: AsyncManagedTransaction) -> Person:
+            properties = person_properties(person_id, fields)
+            if "verification_status" not in fields.model_fields_set:
+                # Older clients must not confirm an alleged person by omission.
+                current = await get_person(tx, person_id)
+                properties["verification_status"] = current.verification_status
             return await one(
                 tx,
                 "MATCH (p:Person {id: $id}) SET p = $properties RETURN properties(p) AS person",
                 person_row,
                 id=person_id,
-                properties=person_properties(person_id, fields),
+                properties=properties,
             )
 
         return await self.write(update)

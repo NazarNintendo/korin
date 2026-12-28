@@ -822,6 +822,15 @@ button svg {
   color: #e9dce9;
   background: #625363;
 }
+.card-alleged {
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--oak);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
 .card-home {
   position: absolute;
   top: 5px;
@@ -999,6 +1008,10 @@ button svg {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.identity-details [data-verification="alleged"] {
+  color: var(--gold);
+  font-weight: 600;
+}
 .identity-birthplace {
   margin-top: 7px;
   font-size: 14px;
@@ -1031,7 +1044,8 @@ button svg {
   padding-top: 15px;
   border-top: 1px solid var(--line);
 }
-.profile-biography summary {
+.profile-biography summary,
+.research-notes summary {
   cursor: pointer;
 }
 .biography-markdown {
@@ -1054,6 +1068,7 @@ button svg {
   color: var(--muted);
 }
 .calendar-dialog a,
+.research-notes a,
 .identity-birthplace a,
 .biography-markdown a {
   color: var(--gold);
@@ -1085,12 +1100,14 @@ button svg {
   color: var(--muted);
   margin-left: 5px;
 }
+.research-notes,
 .calendar-panel {
   margin-top: 16px;
   border-top: 1px solid var(--line);
   padding-top: 10px;
   font-size: 15px;
 }
+.research-heading,
 .calendar-row,
 .calendar-kind,
 .calendar-controls,
@@ -1099,9 +1116,32 @@ button svg {
   align-items: center;
   gap: 8px;
 }
+.research-heading,
 .calendar-row {
   justify-content: space-between;
   min-height: 39px;
+}
+.research-notes details {
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+.research-notes details + details {
+  border-top: 1px solid var(--line);
+}
+.research-notes time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.research-notes p {
+  margin-top: 6px;
+  white-space: pre-wrap;
+}
+.research-notes a {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 14px;
 }
 .calendar-kind svg {
   color: var(--muted);
@@ -1110,6 +1150,7 @@ button svg {
 .calendar-panel .button {
   font-size: 14px;
 }
+.research-heading .button-icon,
 .calendar-panel .button-icon {
   width: 30px;
   min-width: 30px;

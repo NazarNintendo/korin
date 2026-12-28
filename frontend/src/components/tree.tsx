@@ -29,8 +29,10 @@ import {
   type CSSProperties,
 } from "react";
 import {
+  personLabel,
   personName,
   unionHasEnded,
+  verificationLabel,
   type Person,
   type TreeGraph,
   type View,
@@ -113,7 +115,7 @@ function PersonCard({ data }: NodeProps<Card>) {
     onSelect,
     onBranch,
   } = data;
-  const name = personName(person, t);
+  const name = personLabel(person, t);
   const photo = usePersonPhoto(person.id);
   const branchLabel = {
     open: t(`Collapse branch for ${name}`, `Згорнути гілку особи «${name}»`),
@@ -145,9 +147,15 @@ function PersonCard({ data }: NodeProps<Card>) {
         onClick={() => onSelect(person.id)}
         title={name}
       >
-        <PersonPortrait person={person} size={42} photo={photo?.src} />
+        <PersonPortrait person={person} size={42} photo={photo?.src}>
+          {person.verification_status === "alleged" && (
+            <span className="card-alleged">
+              {verificationLabel(person.verification_status, t)}
+            </span>
+          )}
+        </PersonPortrait>
         <span className="card-copy">
-          <strong>{name}</strong>
+          <strong>{personName(person, t)}</strong>
           <small>
             <PersonLifespan person={person} />
           </small>

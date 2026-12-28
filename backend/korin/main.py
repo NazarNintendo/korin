@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import boto3
 import httpx
@@ -34,12 +34,20 @@ from .models import (
     RelationshipInput,
     RelativeInput,
     RelativeResult,
+    ResearchNote,
+    ResearchNoteFields,
     Sex,
     TreeGraph,
     View,
 )
 from .photos import MAX_PHOTO_BYTES, Photos, validate_photo
-from .repository import Repository, get_person, insert_relationship
+from .repository import (
+    Repository,
+    get_person,
+    insert_relationship,
+    insert_research_note,
+    research_notes,
+)
 from .storage import ArchiveError
 
 
@@ -173,6 +181,18 @@ async def person(person_id: UUID, repo: Repo) -> Person:
 @app.put("/api/people/{person_id}")
 async def edit_person(person_id: UUID, fields: PersonFields, repo: Repo) -> Person:
     return await repo.update_person(str(person_id), fields)
+
+
+@app.get("/api/people/{person_id}/research-notes")
+async def list_research_notes(person_id: UUID, repo: Repo) -> list[ResearchNote]:
+    return await repo.read(research_notes, str(person_id))
+
+
+@app.post("/api/people/{person_id}/research-notes", status_code=201)
+async def add_research_note(
+    person_id: UUID, fields: ResearchNoteFields, repo: Repo
+) -> ResearchNote:
+    return await repo.write(insert_research_note, str(person_id), str(uuid4()), fields)
 
 
 @app.get("/api/people/{person_id}/photo")

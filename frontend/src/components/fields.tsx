@@ -1,10 +1,16 @@
-import { ExternalLink, type LucideIcon } from "lucide-react";
+import {
+  CircleCheck,
+  CircleQuestionMark,
+  ExternalLink,
+  type LucideIcon,
+} from "lucide-react";
 import { useId, useRef, type ReactNode } from "react";
 import {
   biographyLimit,
   lifeStatusLabel,
   parentRole,
   parentRoleLabel,
+  verificationLabel,
   type ParentDetails,
   type PartnerDetails,
   type PersonFields,
@@ -356,6 +362,26 @@ export function PersonForm({
           onChange={(life_status) => update({ ...value, life_status })}
         />
       </div>
+      <PersonToggle
+        label={t("Verification status", "Статус перевірки")}
+        value={value.verification_status}
+        options={[
+          {
+            value: "real",
+            label: verificationLabel("real", t),
+            Icon: CircleCheck,
+          },
+          {
+            value: "alleged",
+            label: verificationLabel("alleged", t),
+            Icon: CircleQuestionMark,
+          },
+        ]}
+        onChange={(verification_status) =>
+          update({ ...value, verification_status })
+        }
+        required
+      />
       <DateField
         label={t("Birth date", "Дата народження")}
         value={value.birth}

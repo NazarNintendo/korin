@@ -1,11 +1,22 @@
 from __future__ import annotations
 
+import re
 from datetime import date
 from enum import StrEnum
 from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 
 class Model(BaseModel):
@@ -99,6 +110,7 @@ class PersonFields(Model):
     ) = None
     death: DateValue = Field(default_factory=DateValue)
     life_status: Literal["living", "deceased", "unknown"] = "unknown"
+    verification_status: Literal["real", "alleged"] = "real"
 
     @model_validator(mode="after")
     def check_person(self) -> Self:
@@ -119,6 +131,41 @@ class PersonFields(Model):
 
 
 class Person(PersonFields):
+    id: UUID
+
+
+_HTTP_URL = TypeAdapter(AnyHttpUrl)
+
+
+class ResearchNoteFields(Model):
+    source_url: str | None = None
+    archive_reference: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+    finding: Annotated[str, StringConstraints(min_length=1, max_length=12000)]
+    researched_on: date
+
+    @field_validator("source_url")
+    @classmethod
+    def check_source_url(cls, value: str | None) -> str | None:
+        if value is not None:
+            # Validate without converting the archive's original Unicode link.
+            _HTTP_URL.validate_python(value, strict=True)
+            if urlsplit(value).username is not None:
+                raise ValueError("Source links must not contain credentials.")
+        return value
+
+    @field_validator("researched_on", mode="before")
+    @classmethod
+    def check_research_date(cls, value: object) -> object:
+        if type(value) is date:
+            return value
+        if not isinstance(value, str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value
+        ):
+            raise ValueError("Use YYYY-MM-DD for the research date.")
+        return value
+
+
+class ResearchNote(ResearchNoteFields):
     id: UUID
 
 

@@ -13,10 +13,12 @@ import { googleMapsUrl } from "../coordinates";
 import {
   formatDate,
   lifeLabel,
+  personLabel,
   personName,
   relationshipLabel,
   relativeActionLabel,
   unionHasEnded,
+  verificationLabel,
   type Graph,
   type Person,
   type RelativeAction,
@@ -28,6 +30,7 @@ import type { EditMode } from "./editor";
 import { PersonLifespan } from "./person-identity";
 import { sexMarkers } from "./person-markers";
 import { PersonPhoto } from "./person-photo";
+import { ResearchNotes } from "./research-notes";
 import { Button } from "./ui/button";
 
 const Markdown = lazy(() => import("react-markdown"));
@@ -118,22 +121,24 @@ export function Inspector({
               )}
             </div>
           </div>
-          {(person.birth_surname || person.aliases.length > 0) && (
-            <dl className="identity-details">
-              {person.birth_surname && (
-                <>
-                  <dt>{t("Birth surname", "Прізвище при народженні")}</dt>
-                  <dd>{person.birth_surname}</dd>
-                </>
-              )}
-              {person.aliases.length > 0 && (
-                <>
-                  <dt>{t("Also known as", "Інші імена")}</dt>
-                  <dd>{person.aliases.join(", ")}</dd>
-                </>
-              )}
-            </dl>
-          )}
+          <dl className="identity-details">
+            <dt>{t("Verification status", "Статус перевірки")}</dt>
+            <dd data-verification={person.verification_status}>
+              {verificationLabel(person.verification_status, t)}
+            </dd>
+            {person.birth_surname && (
+              <>
+                <dt>{t("Birth surname", "Прізвище при народженні")}</dt>
+                <dd>{person.birth_surname}</dd>
+              </>
+            )}
+            {person.aliases.length > 0 && (
+              <>
+                <dt>{t("Also known as", "Інші імена")}</dt>
+                <dd>{person.aliases.join(", ")}</dd>
+              </>
+            )}
+          </dl>
           <div className="inspector-actions">
             <Button
               variant="outline"
@@ -178,6 +183,7 @@ export function Inspector({
               </div>
             </details>
           )}
+          <ResearchNotes key={person.id} person={person} />
           <section className="relationship-section">
             <h3 className="section-label">
               {t("Relationships", "Родинні зв’язки")}
@@ -239,7 +245,7 @@ export function Inspector({
                         <UserRound />
                       )}
                       <span>
-                        <strong>{personName(other, t)}</strong>
+                        <strong>{personLabel(other, t)}</strong>
                         <small>
                           {label}
                           {unionDate}
@@ -252,8 +258,8 @@ export function Inspector({
                       variant="ghost"
                       size="icon"
                       aria-label={t(
-                        `Edit ${label.toLowerCase()} link to ${personName(other, t)}`,
-                        `Редагувати зв’язок з особою «${personName(other, t)}»`,
+                        `Edit ${label.toLowerCase()} link to ${personLabel(other, t)}`,
+                        `Редагувати зв’язок з особою «${personLabel(other, t)}»`,
                       )}
                       onClick={() =>
                         onEdit({ kind: "relationship", edge, person, other })
@@ -297,7 +303,7 @@ export function Inspector({
                     >
                       <UsersRound />
                       <span>
-                        <strong>{personName(relative, t)}</strong>
+                        <strong>{personLabel(relative, t)}</strong>
                         <small>{labels.join(" · ")}</small>
                       </span>
                     </button>

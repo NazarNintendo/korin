@@ -34,11 +34,13 @@ export function PersonPortrait({
   size,
   photo,
   wrapPhoto,
+  children,
 }: {
   person: Person;
   size: number;
   photo?: string;
   wrapPhoto?: (image: ReactElement) => ReactNode;
+  children?: ReactNode;
 }) {
   const { t } = useLocale();
   const age = personAge(person);
@@ -87,6 +89,7 @@ export function PersonPortrait({
           </span>
         )}
       </span>
+      {children}
     </span>
   );
 }
