@@ -162,7 +162,7 @@ export function Inspector({
               </span>
             )}
           </div>
-          <CalendarPanel key={person.id} person={person} />
+          <CalendarPanel key={`calendar-${person.id}`} person={person} />
           {person.biography && (
             <details className="profile-biography" open>
               <summary className="section-label">
@@ -183,7 +183,7 @@ export function Inspector({
               </div>
             </details>
           )}
-          <ResearchNotes key={person.id} person={person} />
+          <ResearchNotes key={`research-notes-${person.id}`} person={person} />
           <section className="relationship-section">
             <h3 className="section-label">
               {t("Relationships", "Родинні зв’язки")}

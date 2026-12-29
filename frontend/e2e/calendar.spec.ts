@@ -17,6 +17,13 @@ test("review a series, warn about edits and keep death independent", async ({
     birth: { qualifier: "exact", start: { year: 1945, month: 5, day: 6 } },
     death: { qualifier: "exact", start: { year: 2020, month: 8, day: 9 } },
   };
+  const otherPerson: Person = {
+    ...emptyPerson,
+    id: "other-fixture",
+    given_name: "Grace",
+    surname: "Sample",
+    birth: person.birth,
+  };
   const birth = calendarEntry(person, "birth")!;
   const death = calendarEntry(person, "death")!;
   const series: Series = {
@@ -65,10 +72,10 @@ test("review a series, warn about edits and keep death independent", async ({
       return route.fulfill({ status: 204 });
     }
     if (path === "/home") return send({ id: person.id });
-    if (path === "/stats") return send({ people: 1, generations: 1 });
+    if (path === "/stats") return send({ people: 2, generations: 1 });
     if (path === "/graph/fixture" || path.endsWith("/relationships"))
       return send({
-        people: [person],
+        people: [person, otherPerson],
         relationships: [],
         generations: 1,
         more: [],
@@ -76,9 +83,11 @@ test("review a series, warn about edits and keep death independent", async ({
         collapsible: [],
       });
     if (path.endsWith("/photo")) return route.fulfill({ status: 204 });
-    if (path === "/people/fixture/research-notes") return send([]);
+    if (path.endsWith("/research-notes")) return send([]);
     if (path === "/calendar/people/fixture")
       return send({ connected: true, links });
+    if (path === `/calendar/people/${otherPerson.id}`)
+      return send({ connected: true, links: [] });
     if (path === "/calendar/people/fixture/birth") return send(series);
     if (path === "/calendar/people/fixture/death")
       return send({
@@ -200,4 +209,16 @@ test("review a series, warn about edits and keep death independent", async ({
   await expect(addDeath).toBeEnabled();
   await expect(event).toBeVisible();
   expect(writes.at(-1)).toBe("/calendar/people/fixture/death/death");
+
+  const calendar = page.getByRole("region", { name: "Google Calendar" });
+  await page.getByRole("button", { name: /Grace Sample/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Grace Sample" }),
+  ).toBeVisible();
+  await expect(calendar).toHaveCount(1);
+  await expect(event).toHaveCount(0);
+  await expect(button("Add birthday to Google Calendar")).toBeEnabled();
+  await page.getByRole("button", { name: /Ada Changed/ }).click();
+  await expect(event).toBeVisible();
+  await expect(calendar).toHaveCount(1);
 });
