@@ -72,7 +72,8 @@ test("review a series, warn about edits and keep death independent", async ({
       return route.fulfill({ status: 204 });
     }
     if (path === "/home") return send({ id: person.id });
-    if (path === "/stats") return send({ people: 2, generations: 1 });
+    if (path === "/stats")
+      return send({ people: 2, generations: 1, surnames: { Sample: 2 } });
     if (path === "/graph/fixture" || path.endsWith("/relationships"))
       return send({
         people: [person, otherPerson],

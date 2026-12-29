@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar
 from uuid import uuid4
@@ -43,14 +44,19 @@ EDGE = (
 )
 
 
-async def archive_parentage(tx: AsyncManagedTransaction) -> dict[str, list[str]]:
+async def archive_parentage_and_surnames(
+    tx: AsyncManagedTransaction,
+) -> tuple[dict[str, list[str]], dict[str, int]]:
     records = await rows(
         tx,
         "MATCH (person:Person) "
         "OPTIONAL MATCH (parent:Person)-[:PARENT_OF]->(person) "
-        "RETURN person.id AS id, collect(DISTINCT parent.id) AS parents",
+        "RETURN person.id AS id, person.surname AS surname, "
+        "collect(DISTINCT parent.id) AS parents",
     )
-    return {record["id"]: record["parents"] for record in records}
+    parents = {record["id"]: record["parents"] for record in records}
+    surnames = Counter(record["surname"] for record in records if record["surname"])
+    return parents, surnames
 
 
 async def get_person(tx: AsyncManagedTransaction, person_id: str) -> Person:

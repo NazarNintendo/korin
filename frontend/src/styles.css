@@ -324,7 +324,6 @@ button svg {
 .tree-stats {
   display: flex;
   gap: 0;
-  font-variant-numeric: tabular-nums;
 }
 .tree-stats > div {
   padding-inline: 16px;
@@ -340,14 +339,23 @@ button svg {
 .tree-stats dd {
   margin: 0;
   font-size: 22px;
-  font-weight: 600;
   line-height: 1.2;
+}
+.view-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
   white-space: nowrap;
 }
-.tree-stats dd span {
+.view-count > span {
   color: var(--muted);
   font-size: 16px;
   font-weight: 400;
+}
+.surname-count {
+  white-space: nowrap;
+}
+.surname-count .view-count > span {
+  font-size: 13px;
 }
 .tree-tools {
   display: flex;
@@ -793,7 +801,10 @@ button svg {
 }
 .card-markers {
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 42px;
+  gap: 1px 4px;
 }
 .card-marker {
   display: grid;
@@ -822,14 +833,9 @@ button svg {
   color: #e9dce9;
   background: #625363;
 }
-.card-alleged {
-  padding: 1px 5px;
-  border-radius: 4px;
-  color: var(--ink);
-  background: var(--oak);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.2;
+.card-marker[data-marker="alleged"] {
+  color: #ffe8cf;
+  background: #984c2b;
 }
 .card-home {
   position: absolute;
@@ -910,8 +916,9 @@ button svg {
   border-left: 1px solid var(--line);
 }
 .react-flow__controls .react-flow__controls-button svg {
-  max-width: 15px;
-  max-height: 15px;
+  max-width: 17px;
+  max-height: 17px;
+  fill: none;
 }
 .react-flow__controls .react-flow__controls-button:focus-visible {
   outline-offset: -3px;
@@ -1008,10 +1015,6 @@ button svg {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.identity-details [data-verification="alleged"] {
-  color: var(--gold);
-  font-weight: 600;
-}
 .identity-birthplace {
   margin-top: 7px;
   font-size: 14px;
@@ -1044,7 +1047,6 @@ button svg {
   padding-top: 15px;
   border-top: 1px solid var(--line);
 }
-.profile-biography summary,
 .research-notes summary {
   cursor: pointer;
 }

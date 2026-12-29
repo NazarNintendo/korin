@@ -8,7 +8,7 @@ import {
   UserRoundPlus,
   UsersRound,
 } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useLayoutEffect, useRef } from "react";
 import { googleMapsUrl } from "../coordinates";
 import {
   formatDate,
@@ -18,12 +18,11 @@ import {
   relationshipLabel,
   relativeActionLabel,
   unionHasEnded,
-  verificationLabel,
   type Graph,
   type Person,
   type RelativeAction,
 } from "../domain";
-import { visibleKin } from "../kinship";
+import { directRelationships, visibleKin } from "../kinship";
 import { useLocale } from "../locale";
 import { CalendarPanel } from "./calendar-panel";
 import type { EditMode } from "./editor";
@@ -70,12 +69,38 @@ export function Inspector({
   onHome: (id: string) => Promise<void>;
 }) {
   const { language, t } = useLocale();
+  const inspector = useRef<HTMLElement>(null);
+  const mobileRelative = useRef<string>(null);
+  const personId = person?.id;
+  useLayoutEffect(() => {
+    if (inspector.current) inspector.current.scrollTop = 0;
+  }, [personId]);
+
+  // On mobile the page can only scroll to the profile once its content loads.
+  useLayoutEffect(() => {
+    if (!personId || loading) return;
+    if (mobileRelative.current === personId) {
+      inspector.current?.scrollIntoView({ block: "start" });
+    }
+    mobileRelative.current = null;
+  }, [personId, loading]);
+
+  function openRelative(id: string) {
+    if (window.matchMedia("(max-width: 760px)").matches) {
+      mobileRelative.current = id;
+    }
+    onFocus(id);
+  }
+
+  const relationships =
+    person && detail ? directRelationships(detail, person.id, t) : undefined;
   const derived = person && graph ? visibleKin(graph, person.id, t) : [];
   function add(action: RelativeAction) {
     if (person) onEdit({ kind: "relative", person, action, neighbors: detail });
   }
   return (
     <aside
+      ref={inspector}
       id="person-inspector"
       className="inspector"
       aria-label={t("Person details", "Відомості про особу")}
@@ -121,24 +146,22 @@ export function Inspector({
               )}
             </div>
           </div>
-          <dl className="identity-details">
-            <dt>{t("Verification status", "Статус перевірки")}</dt>
-            <dd data-verification={person.verification_status}>
-              {verificationLabel(person.verification_status, t)}
-            </dd>
-            {person.birth_surname && (
-              <>
-                <dt>{t("Birth surname", "Прізвище при народженні")}</dt>
-                <dd>{person.birth_surname}</dd>
-              </>
-            )}
-            {person.aliases.length > 0 && (
-              <>
-                <dt>{t("Also known as", "Інші імена")}</dt>
-                <dd>{person.aliases.join(", ")}</dd>
-              </>
-            )}
-          </dl>
+          {(person.birth_surname || person.aliases.length > 0) && (
+            <dl className="identity-details">
+              {person.birth_surname && (
+                <>
+                  <dt>{t("Birth surname", "Прізвище при народженні")}</dt>
+                  <dd>{person.birth_surname}</dd>
+                </>
+              )}
+              {person.aliases.length > 0 && (
+                <>
+                  <dt>{t("Also known as", "Інші імена")}</dt>
+                  <dd>{person.aliases.join(", ")}</dd>
+                </>
+              )}
+            </dl>
+          )}
           <div className="inspector-actions">
             <Button
               variant="outline"
@@ -164,10 +187,8 @@ export function Inspector({
           </div>
           <CalendarPanel key={`calendar-${person.id}`} person={person} />
           {person.biography && (
-            <details className="profile-biography" open>
-              <summary className="section-label">
-                {t("Biography", "Біографія")}
-              </summary>
+            <section className="profile-biography">
+              <h3 className="section-label">{t("Biography", "Біографія")}</h3>
               <div className="biography-markdown">
                 <Suspense
                   fallback={
@@ -181,12 +202,13 @@ export function Inspector({
                   </Markdown>
                 </Suspense>
               </div>
-            </details>
+            </section>
           )}
           <ResearchNotes key={`research-notes-${person.id}`} person={person} />
           <section className="relationship-section">
             <h3 className="section-label">
               {t("Relationships", "Родинні зв’язки")}
+              {relationships && ` (${relationships.length})`}
             </h3>
             {loading && !detail && (
               <p className="muted" role="status">
@@ -201,7 +223,7 @@ export function Inspector({
                 </Button>
               </p>
             )}
-            {detail?.relationships.length === 0 && (
+            {relationships?.length === 0 && (
               <p className="muted">
                 {t(
                   "No relationships recorded.",
@@ -210,13 +232,7 @@ export function Inspector({
               </p>
             )}
             <ul className="relationships">
-              {detail?.relationships.map((edge) => {
-                const other = detail.people.find(
-                  (item) =>
-                    item.id ===
-                    (edge.source === person.id ? edge.target : edge.source),
-                );
-                if (!other) return null;
+              {relationships?.map(({ edge, other }) => {
                 const label = relationshipLabel(edge, person.id, t, other.sex);
                 const unionDate =
                   edge.details.type === "partner" &&
@@ -237,7 +253,7 @@ export function Inspector({
                     <button
                       type="button"
                       className="relative-link"
-                      onClick={() => onFocus(other.id)}
+                      onClick={() => openRelative(other.id)}
                     >
                       {edge.details.type === "partner" ? (
                         <Heart />
@@ -292,6 +308,7 @@ export function Inspector({
             <section className="kinship-section">
               <h3 className="section-label">
                 {t("Kinship in this view", "Спорідненість у цьому вигляді")}
+                {` (${derived.length})`}
               </h3>
               <ul className="relationships">
                 {derived.map(({ person: relative, labels }) => (
@@ -299,7 +316,7 @@ export function Inspector({
                     <button
                       type="button"
                       className="relative-link"
-                      onClick={() => onFocus(relative.id)}
+                      onClick={() => openRelative(relative.id)}
                     >
                       <UsersRound />
                       <span>

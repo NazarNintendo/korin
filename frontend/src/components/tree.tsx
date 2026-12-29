@@ -32,7 +32,6 @@ import {
   personLabel,
   personName,
   unionHasEnded,
-  verificationLabel,
   type Person,
   type TreeGraph,
   type View,
@@ -147,13 +146,7 @@ function PersonCard({ data }: NodeProps<Card>) {
         onClick={() => onSelect(person.id)}
         title={name}
       >
-        <PersonPortrait person={person} size={42} photo={photo?.src}>
-          {person.verification_status === "alleged" && (
-            <span className="card-alleged">
-              {verificationLabel(person.verification_status, t)}
-            </span>
-          )}
-        </PersonPortrait>
+        <PersonPortrait person={person} size={42} photo={photo?.src} />
         <span className="card-copy">
           <strong>{personName(person, t)}</strong>
           <small>
@@ -367,12 +360,16 @@ function PositionView({
     setViewport,
     setCenter,
     getZoom,
+    zoomIn,
+    zoomOut,
     getNodes,
     getNodesBounds,
   } = useReactFlow();
   const width = useStore((state) => state.width);
   const height = useStore((state) => state.height);
   const graphElement = useStore((state) => state.domNode);
+  const atMaxZoom = useStore((state) => state.transform[2] >= state.maxZoom);
+  const atMinZoom = useStore((state) => state.transform[2] <= state.minZoom);
   const [exporting, setExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const lastFit = useRef("");
@@ -497,15 +494,34 @@ function PositionView({
       setExporting(false);
     }
   }
+  const zoomInLabel = t("Zoom In", "Наблизити");
+  const zoomOutLabel = t("Zoom Out", "Віддалити");
   const fitLabel = t("Fit view", "Умістити дерево");
   const downloadLabel = t("Download PNG", "Завантажити PNG");
   return (
     <>
       <Controls
+        showZoom={false}
         showInteractive={false}
         showFitView={false}
         position="bottom-left"
       >
+        <ControlButton
+          onClick={() => void zoomIn()}
+          disabled={atMaxZoom}
+          aria-label={zoomInLabel}
+          title={zoomInLabel}
+        >
+          <Plus />
+        </ControlButton>
+        <ControlButton
+          onClick={() => void zoomOut()}
+          disabled={atMinZoom}
+          aria-label={zoomOutLabel}
+          title={zoomOutLabel}
+        >
+          <Minus />
+        </ControlButton>
         <ControlButton onClick={fit} aria-label={fitLabel} title={fitLabel}>
           <Maximize />
         </ControlButton>
@@ -743,9 +759,6 @@ export function Tree({
         aria-label={t("Interactive family tree", "Інтерактивне родинне дерево")}
         ariaLabelConfig={{
           "controls.ariaLabel": t("Controls", "Керування деревом"),
-          "controls.zoomIn.ariaLabel": t("Zoom In", "Наблизити"),
-          "controls.zoomOut.ariaLabel": t("Zoom Out", "Віддалити"),
-          "controls.fitView.ariaLabel": t("Fit View", "Умістити дерево"),
           "node.a11yDescription.default": t(
             "Use the arrow keys to move the node.",
             "Використовуйте клавіші зі стрілками, щоб перемістити вузол.",

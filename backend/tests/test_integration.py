@@ -92,7 +92,11 @@ def test_archive_with_real_neo4j(monkeypatch, tmp_path):
             "Use a fresh disposable database."
         )
         assert body(client.get("/api/people")) == []
-        assert body(client.get("/api/stats")) == {"people": 0, "generations": 0}
+        assert body(client.get("/api/stats")) == {
+            "people": 0,
+            "generations": 0,
+            "surnames": {},
+        }
 
         def person(given, surname="Навчальний", **fields):
             return body(
@@ -240,7 +244,16 @@ def test_archive_with_real_neo4j(monkeypatch, tmp_path):
             == 409
         )
         namesake = person("Тестовий", "Мар’єнко‑Тест")
-        assert body(client.get("/api/stats")) == {"people": 9, "generations": 3}
+        assert body(client.get("/api/stats")) == {
+            "people": 9,
+            "generations": 3,
+            "surnames": {
+                "Навчальний": 3,
+                "Мар’єнко‑Тест": 2,
+                "Дитина другої сім’ї": 1,
+                "Пракорінь": 1,
+            },
+        }
         assert {
             match["id"]
             for match in body(client.get("/api/people", params={"q": "МАР'ЄНКО-ТЕСТ"}))

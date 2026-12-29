@@ -12,10 +12,11 @@ import {
   lifeLabel,
   lifeStatusLabel,
   personAge,
+  verificationLabel,
   type Person,
 } from "../domain";
 import { useLocale } from "../locale";
-import { lifeMarkers, sexMarkers } from "./person-markers";
+import { allegedMarker, lifeMarkers, sexMarkers } from "./person-markers";
 
 const middleAgedPortraits = {
   under: 60,
@@ -34,13 +35,11 @@ export function PersonPortrait({
   size,
   photo,
   wrapPhoto,
-  children,
 }: {
   person: Person;
   size: number;
   photo?: string;
   wrapPhoto?: (image: ReactElement) => ReactNode;
-  children?: ReactNode;
 }) {
   const { t } = useLocale();
   const age = personAge(person);
@@ -53,6 +52,10 @@ export function PersonPortrait({
   const sex = sexMarkers[person.sex];
   const sexLabel = t(sex.label, sex.ukrainian);
   const status = lifeStatusLabel(person.life_status, person.sex, t);
+  const alleged =
+    person.verification_status === allegedMarker.value
+      ? verificationLabel(person.verification_status, t)
+      : undefined;
   const life =
     person.life_status === "unknown"
       ? undefined
@@ -88,8 +91,16 @@ export function PersonPortrait({
             <life.Icon role="img" aria-label={status} />
           </span>
         )}
+        {alleged && (
+          <span
+            className="card-marker"
+            data-marker={allegedMarker.value}
+            title={alleged}
+          >
+            <allegedMarker.Icon role="img" aria-label={alleged} />
+          </span>
+        )}
       </span>
-      {children}
     </span>
   );
 }

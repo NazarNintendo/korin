@@ -160,9 +160,18 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   ).json();
   expect(homePerson.sex).toBe("male");
   expect(homePerson.verification_status).toBe("real");
-  const verification = page.locator("#person-inspector [data-verification]");
-  await expect(verification).toHaveText("Confirmed");
-  await expect(page.locator(".person-card .card-alleged")).toHaveCount(0);
+  const verification = inspectorIdentity.getByRole("img", { name: "Alleged" });
+  await expect(verification).toHaveCount(0);
+  await expect(page.locator('[data-marker="alleged"]')).toHaveCount(0);
+  await expect(page.locator("#person-inspector dt")).not.toContainText([
+    "Verification status",
+  ]);
+  await expect(page.locator(".relationship-section h3")).toHaveText(
+    "Relationships (0)",
+  );
+  await expect(
+    page.locator(".react-flow__controls button svg.lucide"),
+  ).toHaveCount(4);
   expect(homePerson.birth.start).toEqual({ year: 1985, month: 4, day: 5 });
   expect(homePerson.birthplace).toEqual({
     name: "Lviv",
@@ -189,6 +198,12 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     .fill("Grew up near a **river**.");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   const inspector = page.getByRole("complementary", { name: "Person details" });
+  await expect(
+    inspector.getByRole("heading", { name: "Biography" }),
+  ).toBeVisible();
+  await expect(
+    inspector.locator("summary").filter({ hasText: "Biography" }),
+  ).toHaveCount(0);
   const birthplace = inspector.getByRole("link", {
     name: "Example birthplace",
   });
@@ -526,11 +541,39 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   )!;
   expect(ancestor.death.qualifier).toBe("unknown");
   expect(ancestor.verification_status).toBe("alleged");
-  await expect(verification).toHaveText("Alleged");
+  await expect(verification).toBeVisible();
   const ancestorCard = page
     .locator(".person-card")
     .filter({ hasText: "Петро Іванович" });
-  await expect(ancestorCard.locator(".card-alleged")).toHaveText("Alleged");
+  const cardBadge = ancestorCard.getByRole("img", { name: "Alleged" });
+  await expect(cardBadge).toBeVisible();
+  for (const portrait of [inspectorIdentity, ancestorCard]) {
+    const badge = portrait.locator('[data-marker="alleged"]');
+    await expect(badge).toHaveCSS("background-color", "rgb(152, 76, 43)");
+    await expect(badge).toHaveCSS("color", "rgb(255, 232, 207)");
+    await expect(badge).toHaveCSS("border-width", "0px");
+    await expect(badge.locator("svg.lucide-question-mark")).toBeVisible();
+    const markers = await portrait
+      .locator(".card-marker")
+      .evaluateAll((items) =>
+        items.map((item) => {
+          const { x, y, width } = item.getBoundingClientRect();
+          const icon = getComputedStyle(item.querySelector("svg")!);
+          return {
+            center: x + width / 2,
+            y,
+            icon: [icon.width, icon.height, icon.strokeWidth],
+          };
+        }),
+      );
+    expect(markers).toHaveLength(3);
+    const [sex, life, alleged] = markers;
+    expect(alleged.icon).toEqual(sex.icon);
+    expect(alleged.icon).toEqual(life.icon);
+    expect(sex.y).toBeCloseTo(life.y);
+    expect(alleged.y).toBeGreaterThan(sex.y);
+    expect(alleged.center).toBeCloseTo((sex.center + life.center) / 2, 1);
+  }
   await expect(
     ancestorCard.getByRole("img", { name: "Male", exact: true }),
   ).toBeVisible();
@@ -628,7 +671,13 @@ test("build and correct a family from the tree", async ({ page, request }) => {
 
   await page.reload();
   await expect(page.locator(".person-card")).toHaveCount(6);
-  await expect(ancestorCard.locator(".card-alleged")).toBeVisible();
+  await expect(cardBadge).toBeVisible();
+  await expect(inspector.locator(".relationship-section h3")).toHaveText(
+    "Relationships (5)",
+  );
+  await expect(
+    inspector.locator(".relationship-section .relative-link small"),
+  ).toHaveText([/^Mother/, /^Partner/, /^Spouse/, /^Adopted child/, /^Child/]);
   await expect(
     inspector.locator(".relative-link").filter({ hasText: "Петро Іванович" }),
   ).toContainText("(Alleged)");
@@ -646,7 +695,22 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     "filter",
     "grayscale(1)",
   );
+  const scrollTop = await inspector.evaluate((panel) => {
+    panel.scrollTop = panel.scrollHeight;
+    return panel.scrollTop;
+  });
+  expect(scrollTop).toBeGreaterThan(0);
+  await homeCard.locator(".person-hit").click();
+  await expect(inspector).toHaveJSProperty("scrollTop", scrollTop);
   await ancestorCard.locator(".person-hit").click();
+  await expect(inspector.locator(".kinship-section h3")).toHaveText(
+    "Kinship in this view (2)",
+  );
+  await expect(inspector).toHaveJSProperty("scrollTop", 0);
+  await expect(inspector.locator(".kinship-section small")).toHaveText([
+    "Grandchild",
+    "Grandchild",
+  ]);
   await expect(viewPhoto).toHaveAccessibleName(/Петро Іванович/);
   await expect(sidebarPhoto).toHaveCSS("filter", "none");
   await viewPhoto.click();
@@ -716,8 +780,9 @@ test("build and correct a family from the tree", async ({ page, request }) => {
   await expect(map).toHaveAttribute("aria-pressed", "true");
   const legend = page.locator(".surname-legend li");
   await expect(legend).toHaveCount(5);
-  await expect(legend.first()).toHaveText("Навчальний-Лук’яненко");
-  await expect(legend.filter({ hasText: /^Корольов$/ })).toHaveCount(1);
+  await expect(legend.first()).toHaveText("Навчальний-Лук’яненко (1 / 1)");
+  await expect(legend.filter({ hasText: "Корольов (2 / 2)" })).toHaveCount(1);
+  await expect(legend.filter({ hasText: "Умовна (1 / 2)" })).toHaveCount(1);
   await expect(legend.filter({ hasText: "Корольова" })).toHaveCount(0);
   const focusCard = page.locator('.person-card[data-focus="true"]');
   const surnameCard = page
@@ -739,11 +804,11 @@ test("build and correct a family from the tree", async ({ page, request }) => {
       );
   const positionsBefore = await cardPositions();
   const legendGroup = page.getByRole("button", {
-    name: "Корольов",
+    name: "Корольов (2 / 2)",
     exact: true,
   });
   const singleSurname = page.getByRole("button", {
-    name: "Синтетична",
+    name: "Синтетична (1 / 1)",
     exact: true,
   });
   await legendGroup.click();
@@ -1119,6 +1184,19 @@ test("build and correct a family from the tree", async ({ page, request }) => {
       fullPage: true,
     });
   }
+  await page.setViewportSize({ width: 390, height: 620 });
+  for (const name of [/Петро/, /Олексій/]) {
+    await inspector.locator(".relative-link").filter({ hasText: name }).click();
+    await expect(inspector.getByRole("heading", { name })).toBeInViewport();
+    await expect
+      .poll(() =>
+        inspector.evaluate((panel) =>
+          Math.round(panel.getBoundingClientRect().top),
+        ),
+      )
+      .toBe(0);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page
     .getByRole("combobox", { name: "Language", exact: true })
     .selectOption("uk");
@@ -1135,7 +1213,9 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     390,
   );
   await page.getByRole("button", { name: "Додати матір", exact: true }).click();
-  await expect(ancestorCard.locator(".card-alleged")).toHaveText("Припущення");
+  await expect(
+    ancestorCard.getByRole("img", { name: "Припущення", includeHidden: true }),
+  ).toBeVisible();
   await expect(radio("Підтверджено")).toBeChecked();
   await expect(radio("Припущення")).not.toBeChecked();
   await expect(dialog.getByRole("radio", { name: "Жіноча" })).toBeChecked();
@@ -1190,20 +1270,21 @@ test("build and correct a family from the tree", async ({ page, request }) => {
     "column",
   );
   await expect(legend).toHaveText([
-    "Корольов",
-    "Навчальний-Лук’яненко",
-    "Синтетична",
-    "Умовна",
+    "Корольов (2 / 2)",
+    "Навчальний-Лук’яненко (1 / 1)",
+    "Синтетична (1 / 1)",
+    "Умовна (1 / 2)",
   ]);
   await expect(focusCard).not.toHaveAttribute("data-surname", /.+/);
   await search.fill("Петро");
   await page.locator(".archive-results .search-result").click();
-  await expect(verification).toHaveText("Alleged");
+  await expect(verification).toBeVisible();
   await inspector.getByRole("button", { name: "Edit", exact: true }).click();
   await radio("Confirmed").press("Space");
   await save.click();
-  await expect(verification).toHaveText("Confirmed");
-  await expect(ancestorCard.locator(".card-alleged")).toHaveCount(0);
+  await expect(dialog).toBeHidden();
+  await expect(verification).toHaveCount(0);
+  await expect(cardBadge).toHaveCount(0);
   const confirmed: Person = await (
     await request.get(`/api/people/${ancestor.id}`)
   ).json();

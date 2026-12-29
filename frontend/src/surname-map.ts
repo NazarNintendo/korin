@@ -6,7 +6,9 @@ export type SurnameGroup = {
   name: string;
   color: string;
   people: string[];
+  total?: number;
 };
+type SurnameCount = Omit<SurnameGroup, "color" | "total"> & { total: number };
 
 const alphabet = new Intl.Collator("uk");
 
@@ -72,38 +74,57 @@ export function surnameGroups(
   people: Name[],
   focus: string,
   seed: number,
+  archive?: Record<string, number>,
 ): SurnameGroup[] {
-  const names = new Map<string, Omit<SurnameGroup, "color">>();
+  const names = new Map<string, SurnameCount>();
+  function spelling(name: string) {
+    const key = normalized(name);
+    const group = names.get(key) ?? { key, name, people: [], total: 0 };
+    names.set(key, group);
+    return group;
+  }
   let focusedName: string | undefined;
   for (const person of people) {
     const name = person.surname?.trim();
     if (!name) continue;
-    const key = normalized(name);
-    if (person.id === focus) focusedName = key;
-    const group = names.get(key) ?? { key, name, people: [] };
+    const group = spelling(name);
+    if (person.id === focus) focusedName = group.key;
     group.people.push(person.id);
-    names.set(key, group);
+  }
+  // Resolve variants against the whole archive, even when a branch is hidden.
+  for (const [name, count] of Object.entries(archive ?? {})) {
+    const group = spelling(name.trim());
+    group.total += count;
   }
 
-  const spellings = [...names.keys()].map((key) => ({
-    key,
-    parts: key.split(/([- ])/u),
-  }));
+  const compounds = [...names.keys()]
+    .filter((key) => /[- ]/.test(key))
+    .map((key) => ({ key, parts: key.split(/([- ])/u) }));
   let anchor = focusedName;
-  const groups = new Map<string, Omit<SurnameGroup, "color">>();
-  for (const { key, parts } of spellings) {
-    const forms = parts.map(masculineForms);
+  const groups = new Map<string, SurnameCount>();
+  for (const { key, people, total } of names.values()) {
+    const forms = key.split(/([- ])/u).map(masculineForms);
     // Resolve only recorded, unambiguous pairs. An ending alone can be a different surname.
-    const matches = spellings.filter(
-      (entry) =>
-        entry.key !== key &&
-        entry.parts.length === forms.length &&
-        entry.parts.every((part, index) => forms[index].includes(part)),
-    );
-    const surname = matches.length === 1 ? matches[0].key : key;
+    const matches =
+      forms.length === 1
+        ? forms[0].filter((form) => form !== key && names.has(form))
+        : compounds
+            .filter(
+              (entry) =>
+                entry.key !== key &&
+                entry.parts.length === forms.length &&
+                entry.parts.every((part, index) => forms[index].includes(part)),
+            )
+            .map((entry) => entry.key);
+    const surname = matches.length === 1 ? matches[0] : key;
     if (key === focusedName) anchor = surname;
-    const group = groups.get(surname) ?? { ...names.get(surname)!, people: [] };
-    group.people.push(...names.get(key)!.people);
+    const group = groups.get(surname) ?? {
+      ...names.get(surname)!,
+      people: [],
+      total: 0,
+    };
+    group.people.push(...people);
+    group.total += total;
     groups.set(surname, group);
   }
   const used = new Set<number>();
@@ -111,6 +132,7 @@ export function surnameGroups(
   // Keep the focused surname's amber hue reserved while assigning its neighbors.
   if (anchor) used.add(5800);
   return [...groups.values()]
+    .filter((group) => group.people.length > 0)
     .map((group) => ({
       group,
       distance: anchor ? surnameDistance(anchor, group.key) : 0,
@@ -151,6 +173,10 @@ export function surnameGroups(
         used.add(slot);
       }
       assigned.push({ key: group.key, slot });
-      return { ...group, color: `oklch(73% 0.13 ${slot / 100})` };
+      return {
+        ...group,
+        total: group.total >= group.people.length ? group.total : undefined,
+        color: `oklch(73% 0.13 ${slot / 100})`,
+      };
     });
 }

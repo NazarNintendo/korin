@@ -44,9 +44,17 @@ Choose **English** or **Українська** from the language picker in the h
 
 ### Verification status
 
-Choose **Confirmed** (`real`) when you know who a person is and how they belong in the tree. Choose **Alleged** (`alleged`) when either point is uncertain. Record the source and what still needs checking in the person's biography. The sidebar shows the status for everyone. Alleged people also carry a label on the tree, in the exported PNG, in search results and in relationship lists.
+Choose **Confirmed** (`real`) when you know who a person is and how they belong in the tree. Choose **Alleged** (`alleged`) when either point is uncertain. Record the source and what still needs checking in the person's biography. A cream question mark on a copper circle identifies alleged people under their portrait in the sidebar, on the tree and in the exported PNG. Search results and relationship lists show “Alleged” beside their names.
 
 Verification applies to the person. It is independent of life status and the kind of parentage. On upgrade, existing records receive `real` once. New entries default to Confirmed. Use **Edit** to change the status when you find evidence.
+
+### Relationships and kinship
+
+**Relationships** counts all direct links for the selected person, including people outside the current tree view. Parents come first, followed by partners, then children. Parents and children are ordered by birth date and partnerships by start date, earliest first. Unknown dates come last in each group, with ties sorted by name. Each recorded union has its own row.
+
+**Kinship in this view** counts people whose kinship can be inferred from the parent–child links in the current graph. It lists grandparents, parents’ siblings, siblings, first cousins, siblings’ children and grandchildren, in that order. Each group uses the same birth-date ordering. Sharing one parent is enough to be siblings. All kinds of parentage count. Partnerships alone do not establish kinship. A person reached by several paths appears once, with their applicable labels. Changing the view or hiding a branch can remove a connecting link and change this list.
+
+**Surname map** shows the number of people in the current graph and the archive total for each visible surname group. Both counts use current surnames and combine unambiguous variants such as Корольова and Корольов. Birth surnames and aliases are excluded.
 
 ### Research notes
 

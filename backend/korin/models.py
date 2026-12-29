@@ -310,6 +310,7 @@ class TreeGraph(Graph):
 class ArchiveStats(Model):
     people: int
     generations: int
+    surnames: dict[str, int]
 
 
 class Home(Model):

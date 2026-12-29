@@ -55,6 +55,40 @@ it("preserves standalone and ambiguous spellings", () => {
   expect(surnameGroups(people, "0", 7)).toHaveLength(people.length);
 });
 
+it("counts hidden variants in the archive without highlighting or listing hidden people", () => {
+  const people = [
+    { id: "root", surname: "Корольова" },
+    { id: "other", surname: "Лук’яненко" },
+  ];
+  const groups = surnameGroups(people, "root", 7, {
+    Корольов: 3,
+    Корольова: 2,
+    "Лук’яненко": 1,
+    ЛУКʼЯНЕНКО: 2,
+    Гість: 1,
+  });
+  expect(groups).toMatchObject([
+    { name: "Корольов", people: ["root"], total: 5 },
+    { name: "Лук’яненко", people: ["other"], total: 3 },
+  ]);
+});
+
+it("keeps counts separate when a hidden spelling makes a match ambiguous", () => {
+  const people = [
+    { id: "root", surname: "Ковалева" },
+    { id: "other", surname: "Ковалів" },
+  ];
+  const groups = surnameGroups(people, "root", 7, {
+    Ковалева: 2,
+    Ковалів: 1,
+    Ковалев: 1,
+  });
+  expect(groups).toMatchObject([
+    { name: "Ковалева", total: 2 },
+    { name: "Ковалів", total: 1 },
+  ]);
+});
+
 it("lists the focus first, then names in increasing distance from it", () => {
   const surnames = ["Бацура", "Совенко", "Каленіченко", "Калініченко"];
   const people = surnames.map((surname, index) => ({

@@ -77,7 +77,11 @@ export type Graph = {
   limited: boolean;
 };
 export type TreeGraph = Graph & { generations: number; collapsible: string[] };
-export type ArchiveStats = { people: number; generations: number };
+export type ArchiveStats = {
+  people: number;
+  generations: number;
+  surnames: Record<string, number>;
+};
 export type RelativeAction =
   | "father"
   | "mother"

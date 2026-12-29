@@ -4,7 +4,7 @@ from uuid import UUID
 from neo4j import AsyncManagedTransaction
 
 from .models import ArchiveStats, Graph, TreeGraph, View
-from .repository import EDGE, archive_parentage, get_person
+from .repository import EDGE, archive_parentage_and_surnames, get_person
 from .storage import person_row, relationship_row, rows
 
 LIMIT = 180
@@ -27,8 +27,10 @@ def generation_count[PersonId](parents: dict[PersonId, list[PersonId]]) -> int:
 
 
 async def archive_stats(tx: AsyncManagedTransaction) -> ArchiveStats:
-    parents = await archive_parentage(tx)
-    return ArchiveStats(people=len(parents), generations=generation_count(parents))
+    parents, surnames = await archive_parentage_and_surnames(tx)
+    return ArchiveStats(
+        people=len(parents), generations=generation_count(parents), surnames=surnames
+    )
 
 
 async def adjacent(tx: AsyncManagedTransaction, person_id: str) -> Graph:

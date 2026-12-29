@@ -82,6 +82,15 @@ const views = [
 const DEFAULT_DEPTH = 2;
 const MAX_DEPTH = 20;
 
+function ViewCount({ shown, total }: { shown?: number; total?: number }) {
+  return (
+    <span className="view-count">
+      {shown ?? "—"}
+      <span> / {total ?? "—"}</span>
+    </span>
+  );
+}
+
 export function App() {
   const { language, t, setLanguage } = useLocale();
   const bootstrap = useResource("home", api.home);
@@ -115,9 +124,14 @@ export function App() {
   const groups = useMemo(
     () =>
       surnameMap && graph.value
-        ? surnameGroups(graph.value.people, focus, surnameSeed ?? 0)
+        ? surnameGroups(
+            graph.value.people,
+            focus,
+            surnameSeed ?? 0,
+            stats.value?.surnames,
+          )
         : undefined,
-    [surnameMap, graph.value, focus, surnameSeed],
+    [surnameMap, graph.value, focus, surnameSeed, stats.value],
   );
   const highlightedGroup = groups?.find(
     (group) => group.key === highlightedSurname,
@@ -302,8 +316,13 @@ export function App() {
                 >
                   <dt>{t("People", "Люди")}</dt>
                   <dd>
-                    {graph.value?.people.length ?? (emptyTree ? 0 : "—")}
-                    <span> / {stats.value?.people ?? "—"}</span>
+                    <ViewCount
+                      shown={
+                        graph.value?.people.length ??
+                        (emptyTree ? 0 : undefined)
+                      }
+                      total={stats.value?.people}
+                    />
                   </dd>
                 </div>
                 <div
@@ -314,8 +333,12 @@ export function App() {
                 >
                   <dt>{t("Generations", "Покоління")}</dt>
                   <dd>
-                    {graph.value?.generations ?? (emptyTree ? 0 : "—")}
-                    <span> / {stats.value?.generations ?? "—"}</span>
+                    <ViewCount
+                      shown={
+                        graph.value?.generations ?? (emptyTree ? 0 : undefined)
+                      }
+                      total={stats.value?.generations}
+                    />
                   </dd>
                 </div>
               </dl>
@@ -411,6 +434,10 @@ export function App() {
                         <button
                           className="surname-legend-button"
                           type="button"
+                          title={t(
+                            "People shown / in archive",
+                            "Показано людей / в архіві",
+                          )}
                           aria-pressed={group.key === highlightedGroup?.key}
                           onClick={() => {
                             setLocate(undefined);
@@ -425,7 +452,17 @@ export function App() {
                             style={{ backgroundColor: group.color }}
                             aria-hidden="true"
                           />
-                          {group.name}
+                          <span>
+                            {group.name}{" "}
+                            <span className="surname-count">
+                              (
+                              <ViewCount
+                                shown={group.people.length}
+                                total={group.total}
+                              />
+                              )
+                            </span>
+                          </span>
                         </button>
                       </li>
                     ))}
